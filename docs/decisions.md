@@ -183,7 +183,7 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 
 **Rejected.** Encrypting the logs instead of minimising them (the operator holds the key, so the data is still there to leak). Leaving deletion to manual file editing (error-prone, and nobody does it on time). A blanket "no logging" mode (it breaks the audit trail decision 1 depends on).
 
-**Consequences.** `full` stays the default, because it is the most useful while debugging; production deployments should set `shape`. Run files have no automatic expiry yet. Anthropic retention depends on the account (30 days standard, or zero data retention on request) and on the model: the Covered Models (the Fable and Mythos families) require 30-day retention.
+**Consequences.** `full` stays the default, because it is the most useful while debugging; production deployments should set `shape`. Run files can expire (`COMMERCE_RUN_RETENTION_DAYS`, off by default) and a file audit log can rotate by size or age (`COMMERCE_AUDIT_MAX_MB`, `COMMERCE_AUDIT_MAX_AGE_DAYS`, `COMMERCE_AUDIT_KEEP`). Anthropic retention depends on the account (30 days standard, or zero data retention on request) and on the model: the Covered Models (the Fable and Mythos families) require 30-day retention.
 
 ### 19. Shared sign-in state in Redis, encrypted, for more than one instance
 

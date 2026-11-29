@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -9,11 +10,12 @@ import { EFFORTS, type Effort } from "./extract/claude.js";
 import { extractorFromConfig } from "./extract/factory.js";
 import { loadRfq } from "./extract/input.js";
 import type { Extractor } from "./extract/schema.js";
-import { loadRfqConfig, loadState } from "../config.js";
+import { loadRfqConfig, loadRunRetention, loadState } from "../config.js";
 import { RedisStore } from "../http/state.js";
 import { draftInput, parseRun, reviewRfq } from "./pipeline.js";
 import { ReviewStore } from "./reviews.js";
 import { renderReview } from "./report.js";
+import { deleteRun, isExpired, stampRun, sweepRuns, type RunFile } from "./runs.js";
 
 const USAGE = `rfq-quote: turn a customer RFQ into a reviewed draft negotiable quote.
 
@@ -22,13 +24,16 @@ const USAGE = `rfq-quote: turn a customer RFQ into a reviewed draft negotiable q
   rfq-quote correct <run.json> --line <ref> (--sku <SKU> | --none) [--qty <each>] [--note "..."] [--log corrections.jsonl]
   rfq-quote forget (--document <name> | --older-than <days>) [--log corrections.jsonl]
                    delete corrections for one RFQ (erasure request) or past a retention period
+  rfq-quote forget-runs [--dir <folder>]
+                   delete expired run files (and their review sheets) in a folder; for a scheduled job
   rfq-quote forget-reviews --owner <email> [--older-than <days>]
                    delete one user's saved reviews (web page and inbox) from the shared Redis store;
                    needs the same COMMERCE_STATE_STORE, COMMERCE_REDIS_URL and COMMERCE_STATE_KEY as the server
 
 The assistant talks to the store only through commerce-b2b-mcp, using the same COMMERCE_* settings.
 With no settings it runs against the built-in mock store as a Harbour Marine Engineering buyer.
-Claude intake needs ANTHROPIC_API_KEY (or an \`ant auth login\` profile). RFQ_MODEL and RFQ_EFFORT override the defaults.`;
+Claude intake needs ANTHROPIC_API_KEY (or an \`ant auth login\` profile). RFQ_MODEL and RFQ_EFFORT override the defaults.
+With COMMERCE_RUN_RETENTION_DAYS set, run files expire: each command deletes expired ones in the folder it uses.`;
 
 function serverEnv(): Record<string, string | undefined> {
   const mock = (process.env.COMMERCE_BACKEND ?? "mock") === "mock";
@@ -70,13 +75,40 @@ async function review(args: string[]) {
   const file = positionals[0];
   if (!file) throw new Error(USAGE);
   const doc = loadRfq(file);
+  const days = loadRunRetention(process.env);
+  const save = values.save ?? `${file}.run.json`;
+  sweep(save);
   const result = await withTools((tools) => reviewRfq(doc, extractorFor(values.extractor), tools));
   const md = renderReview(result);
   if (values.out) writeFileSync(values.out, `${md}\n`, { mode: 0o600 });
-  const save = values.save ?? `${file}.run.json`;
-  writeFileSync(save, JSON.stringify(result, null, 2), { mode: 0o600 });
+  const run = stampRun(result, days, values.out ? [values.out] : []);
+  writeFileSync(save, JSON.stringify(run, null, 2), { mode: 0o600 });
   console.log(md);
-  console.error(`\nSaved the run to ${save}. Next: rfq-quote draft ${save}`);
+  console.error(`\nSaved the run to ${save}${"expires_at" in run ? ` (deleted after ${run.expires_at})` : ""}. Next: rfq-quote draft ${save}`);
+}
+
+/** Delete expired run files next to the one this command uses, and say so on stderr. */
+function sweep(runPath: string) {
+  const n = sweepRuns(dirname(runPath));
+  if (n) console.error(`Deleted ${n} expired run file${n === 1 ? "" : "s"} in ${dirname(runPath)}.`);
+}
+
+/** Read a run file, refusing (and deleting) one past its expiry. */
+function readRun(path: string) {
+  const run: RunFile = parseRun(readFileSync(path, "utf8"));
+  if (isExpired(run)) {
+    deleteRun(path, run);
+    sweep(path);
+    throw new Error(`${path} expired and was deleted (COMMERCE_RUN_RETENTION_DAYS). Review the RFQ again.`);
+  }
+  sweep(path);
+  return run;
+}
+
+async function forgetRuns(args: string[]) {
+  const { values } = parseArgs({ args, options: { dir: { type: "string", default: "." } } });
+  const n = sweepRuns(values.dir!);
+  console.log(`Removed ${n} expired run file${n === 1 ? "" : "s"} from ${values.dir}.`);
 }
 
 async function draft(args: string[]) {
@@ -86,7 +118,7 @@ async function draft(args: string[]) {
     options: { "include-flagged": { type: "boolean", default: false }, name: { type: "string" } },
   });
   if (!positionals[0]) throw new Error(USAGE);
-  const run = parseRun(readFileSync(positionals[0], "utf8"));
+  const run = readRun(positionals[0]);
   const input = draftInput(run, { includeFlagged: values["include-flagged"], ...(values.name ? { name: values.name } : {}) });
   if (!input.lines.length) {
     console.log("No lines are ready to quote. Resolve the review flags first, or pass --include-flagged.");
@@ -131,7 +163,7 @@ async function correct(args: string[]) {
     },
   });
   if (!positionals[0] || !values.line || (!values.sku && !values.none)) throw new Error(USAGE);
-  const run = parseRun(readFileSync(positionals[0], "utf8"));
+  const run = readRun(positionals[0]);
   const rec = recordCorrection(values.log!, run, values.line, {
     sku: values.none ? null : values.sku!,
     ...(values.qty ? { qty_each: Number(values.qty) } : {}),
@@ -173,7 +205,7 @@ async function forgetReviews(args: string[]) {
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
-const commands: Record<string, (a: string[]) => Promise<void>> = { review, draft, correct, forget, "forget-reviews": forgetReviews };
+const commands: Record<string, (a: string[]) => Promise<void>> = { review, draft, correct, forget, "forget-runs": forgetRuns, "forget-reviews": forgetReviews };
 const run = cmd ? commands[cmd] : undefined;
 if (!run) {
   console.log(USAGE);

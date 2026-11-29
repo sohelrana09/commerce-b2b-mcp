@@ -546,6 +546,8 @@ Settings are environment variables. `.env.example` lists them; keep the filled-i
 | `COMMERCE_TOOLS_DISABLED` | none | Comma-separated denylist (ignored if `ENABLED` is set) |
 | `COMMERCE_AUDIT_LOG` | `stderr` | `stderr` or a file path for JSONL audit lines |
 | `COMMERCE_AUDIT_INPUT` | `full` | `full`, or `shape` to log free text in tool inputs only as its length (recommended in production) |
+| `COMMERCE_AUDIT_MAX_MB`, `COMMERCE_AUDIT_MAX_AGE_DAYS`, `COMMERCE_AUDIT_KEEP` | off, off, `7` | Rotate a file audit log by size or by the age of its first entry, keeping that many rotated files (`<log>.1` is the newest) |
+| `COMMERCE_RUN_RETENTION_DAYS` | off | `rfq-quote` run files (and their `--out` sheets) expire after this many days; each command deletes expired ones in the folder it uses, and `rfq-quote forget-runs --dir <folder>` does it on a schedule |
 | `COMMERCE_CONFIRM_SECRET` | random per process (mock only) | HMAC secret for confirmation tokens. Required outside mock mode |
 | `COMMERCE_CONFIRM_TTL_SECONDS` | `600` | Confirmation token lifetime, a whole number from 30 to 3600 |
 

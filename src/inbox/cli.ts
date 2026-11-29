@@ -37,7 +37,7 @@ async function main() {
   const store = new RedisStore({ url: state.url, secret: state.secret, prefix: state.prefix });
   await store.ready();
   const backend = createBackend(config);
-  const audit = createAuditSink(config.auditLog, config.auditInput);
+  const audit = createAuditSink(config.auditLog, config.auditInput, config.auditRotation);
   const ledger = memoryLedger();
   let stopping = false;
   for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => (stopping = true));

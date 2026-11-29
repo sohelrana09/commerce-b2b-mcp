@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { AttributeKey, PaasOptions } from "./backend/paas/paas-backend.js";
-import type { AuditInputMode } from "./audit.js";
+import type { AuditInputMode, AuditRotation } from "./audit.js";
 import { ToolError } from "./errors.js";
 
 export const ALL_TOOLS = [
@@ -95,6 +95,8 @@ export interface Config {
   auditLog: string;
   /** "full" or "shape" (free text in tool inputs is replaced by its length). */
   auditInput: AuditInputMode;
+  /** Size or age limits for a file audit log. Undefined: no rotation by this server. */
+  auditRotation?: AuditRotation;
   confirmSecret: Buffer;
   confirmTtlSeconds: number;
   maxPageSize: number;
@@ -365,6 +367,24 @@ export function loadState(env: NodeJS.ProcessEnv): StateConfig {
   return { kind, url: raw, secret, prefix: env.COMMERCE_REDIS_PREFIX ?? "commerce-b2b-mcp:", tls: url.protocol === "rediss:" || loopback };
 }
 
+/** COMMERCE_AUDIT_MAX_MB / COMMERCE_AUDIT_MAX_AGE_DAYS start a new file; COMMERCE_AUDIT_KEEP rotated files are kept (default 7). */
+export function loadAuditRotation(env: NodeJS.ProcessEnv): AuditRotation | undefined {
+  const mb = env.COMMERCE_AUDIT_MAX_MB ? intSetting("COMMERCE_AUDIT_MAX_MB", env.COMMERCE_AUDIT_MAX_MB, 0, 1, 100_000) : undefined;
+  const days = env.COMMERCE_AUDIT_MAX_AGE_DAYS ? intSetting("COMMERCE_AUDIT_MAX_AGE_DAYS", env.COMMERCE_AUDIT_MAX_AGE_DAYS, 0, 1, 3650) : undefined;
+  const keep = intSetting("COMMERCE_AUDIT_KEEP", env.COMMERCE_AUDIT_KEEP, 7, 0, 1000);
+  if (mb === undefined && days === undefined) {
+    if (env.COMMERCE_AUDIT_KEEP) throw new Error("COMMERCE_AUDIT_KEEP needs COMMERCE_AUDIT_MAX_MB or COMMERCE_AUDIT_MAX_AGE_DAYS.");
+    return undefined;
+  }
+  if ((env.COMMERCE_AUDIT_LOG ?? "stderr") === "stderr") throw new Error("Audit rotation needs COMMERCE_AUDIT_LOG set to a file; stderr is rotated by the platform.");
+  return { ...(mb !== undefined ? { maxBytes: mb * 1024 * 1024 } : {}), ...(days !== undefined ? { maxAgeDays: days } : {}), keep };
+}
+
+/** COMMERCE_RUN_RETENTION_DAYS: run files written by rfq-quote expire after this many days. Undefined: they never expire. */
+export function loadRunRetention(env: NodeJS.ProcessEnv): number | undefined {
+  return env.COMMERCE_RUN_RETENTION_DAYS ? intSetting("COMMERCE_RUN_RETENTION_DAYS", env.COMMERCE_RUN_RETENTION_DAYS, 0, 1, 3650) : undefined;
+}
+
 function parseAuditInput(raw: string | undefined): AuditInputMode {
   const v = raw ?? "full";
   if (v !== "full" && v !== "shape") throw new Error(`COMMERCE_AUDIT_INPUT must be "full" or "shape", got "${v}"`);
@@ -405,6 +425,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     enabledTools: resolveTools(parseList(env.COMMERCE_TOOLS_ENABLED), parseList(env.COMMERCE_TOOLS_DISABLED)),
     auditLog: env.COMMERCE_AUDIT_LOG ?? "stderr",
     auditInput: parseAuditInput(env.COMMERCE_AUDIT_INPUT),
+    ...(() => {
+      const r = loadAuditRotation(env);
+      return r ? { auditRotation: r } : {};
+    })(),
     confirmSecret: secret ? Buffer.from(secret, "utf8") : randomBytes(32),
     confirmTtlSeconds: intSetting("COMMERCE_CONFIRM_TTL_SECONDS", env.COMMERCE_CONFIRM_TTL_SECONDS, 600, 30, 3600),
     maxPageSize: 20,
