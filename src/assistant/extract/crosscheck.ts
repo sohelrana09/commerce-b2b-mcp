@@ -50,6 +50,12 @@ export function crossCheck(line: ExtractedLine, doc?: RfqDocument): string[] {
     const intake = eachCount(line.quantity, line.unit, line.units_per_pack);
     if (rules !== null && intake !== null && rules !== intake) out.push(`quantity (rules: ${rules} each, intake: ${intake} each)`);
   }
+  // A per-hundred or per-thousand unit multiplies the count, so intake must have read it from the text: the line's
+  // own words, or a whole C or M cell in its table row. A paragraph's row can hold another item's "5 C", so in running
+  // text only the line itself counts.
+  if ((line.unit === "hundred" || line.unit === "thousand") && !SCALE_WORD.test(body.toLowerCase()) && !SCALE_CELL.test(row.toLowerCase())) {
+    out.push(`unit (intake: ${line.unit}, but the line does not say per hundred or per thousand)`);
+  }
   if (TENTATIVE.test(row) && !line.uncertain) out.push(`quantity is tentative ("${row.match(TENTATIVE)![0]}") but intake read it as firm`);
   return out;
 }
@@ -64,13 +70,23 @@ function eachCount(quantity: number, unit: ExtractedLine["unit"], perPack: numbe
 
 const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
+// "5 C" is per hundred; "1 m" after a number is metres, so only a whole M cell in a table means per thousand.
+const SCALE_WORD = /\d\s?c\b|\bper\s?(?:100|1000|1,000|c|m|hundred|thousand)\b|\/\s?(?:100|1000|c|m)\b|hundred|thousand|\d\s?k\b|\bmille?\b/;
+const SCALE_CELL = /\s-\s[cm](?:\s-|\s*$)/;
+
 const REF = /^\s*\d{1,3}\s*[.)\]:-]\s+/;
 
-/** The first source row that contains `raw`, without its line number; `raw` itself when no single row holds it. */
+/**
+ * The table row (a CSV row, or a "|" table line) that contains `raw`, without its line number; `raw` itself when the
+ * line is running text or no single row holds it. A paragraph is not a row: it can hold other items' quantities.
+ */
 function rowOf(raw: string, doc?: RfqDocument): string {
   const body = raw.replace(REF, "");
   if (doc?.kind !== "text") return body;
   const want = squash(raw);
-  const row = splitRows(doc).find((r) => squash(r).includes(want));
-  return row ? row.replace(REF, "") : body;
+  const csv = /\.csv$/i.test(doc.name);
+  const rows = splitRows(doc);
+  const lines = doc.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const i = rows.findIndex((r, n) => (csv || lines[n]!.startsWith("|")) && squash(r).includes(want));
+  return i >= 0 ? rows[i]!.replace(REF, "") : body;
 }

@@ -97,6 +97,17 @@ describe("rule-based cross-check of intake (ADR 27)", () => {
     expect(check("M12 threaded rod 1 m Zn", { thread: "M12", part_type: "threaded_rod", finish: "zinc", quantity: 3 })).toBe("");
   });
 
+  it("needs a per-hundred or per-thousand unit to be written on the line", () => {
+    // From the 30 Nov sweep on holdout v1: Haiku 5.5 read "25 lengths" of 1 m rod as 25 hundred.
+    const doc = { kind: "text" as const, name: "a.txt", text: "Please add M12 rod 1 m long in A2, 40 lengths. M12 nuts A2, 4 C. And M12 washers A2, 300." };
+    const check = (raw: string, over: Partial<ExtractedLine>) => crossCheck(read(raw, { thread: "M12", material: "stainless_a2", ...over }), doc).join("; ");
+    expect(check("M12 rod 1 m long in A2, 40 lengths.", { part_type: "threaded_rod", quantity: 40, unit: "hundred" })).toMatch(/unit \(intake: hundred, but the line does not say per hundred or per thousand\)/);
+    expect(check("M12 rod 1 m long in A2, 40 lengths.", { part_type: "threaded_rod", quantity: 40 })).toBe("");
+    // Another item's "4 C" in the same paragraph does not count for this line, nor its quantity.
+    expect(check("M12 nuts A2, 4 C.", { part_type: "nut", quantity: 4, unit: "hundred" })).toBe("");
+    expect(check("And M12 washers A2, 300.", { part_type: "washer", quantity: 3, unit: "hundred" })).toMatch(/unit \(intake: hundred/);
+  });
+
   it("sees a hedge in another column of the row", () => {
     const doc = { kind: "text" as const, name: "a.csv", text: 'line,description,qty\n1,"M12 x 60 hex bolt 8.8","about 300"' };
     expect(crossCheck(read("M12 x 60 hex bolt 8.8", { thread: "M12", length_mm: 60, head: "hex", grade: "8.8", quantity: 300 }), doc).join("; ")).toMatch(/tentative \("about"\)/);

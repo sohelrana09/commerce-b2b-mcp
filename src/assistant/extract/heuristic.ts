@@ -53,7 +53,7 @@ function readQuantity(t: string): Quantity | null {
   if (m) return { quantity: NUMBER(m[1]!), unit: unitWord(m[2]!), units_per_pack: null };
   m = t.match(/(\d+(?:\.\d+)?)\s*k\b/);
   if (m) return { quantity: Math.round(Number(m[1]) * 1000), unit: "each", units_per_pack: null };
-  m = t.match(/(?:qty|quantity)\s*[:=]?\s*(\d[\d,]*)/) ?? t.match(/(\d[\d,]*)\s*(?:pcs|pieces|off|no\.?|nos|each|ea)\b/) ?? t.match(/\bx\s?(\d[\d,]*)\b/);
+  m = t.match(/(?:qty|quantity)\s*[:=]?\s*(\d[\d,]*)/) ?? t.match(/(\d[\d,]*)\s*(?:pcs|pieces|off|no\.?|nos|each|ea|lengths?|bars?)\b/) ?? t.match(/\bx\s?(\d[\d,]*)\b/);
   if (m) return { quantity: NUMBER(m[1]!), unit: "each", units_per_pack: null };
   const nums = [...t.matchAll(/\b(\d[\d,]*)\b/g)].map((x) => NUMBER(x[1]!)).filter((n) => n > 0);
   const last = nums.at(-1);
