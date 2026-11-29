@@ -9,8 +9,15 @@ import type { ExtractedLine, Extraction, Extractor, RfqDocument } from "./schema
 const FASTENER = /\b(m\s?\d+(\.\d+)?(\s*[x*×]\s*\d+(\.\d+)?(mm)?)?|bolts?|screws?|setscrews?|nuts?|nyloc|washers?|studding|threaded rod|all[- ]thread|shcs|csk)\b/i;
 const TENTATIVE = /\?|\b(about|approx|approximately|around|roughly|say|circa|maybe|tbc)\b/i;
 const NUMBER = (s: string) => Number(s.replace(/,/g, ""));
+/**
+ * "1.000" or "12.500": a dot before exactly three digits is a decimal point in English and a thousands separator in
+ * much of Europe. The rules cannot tell which, so the line goes to review instead of being read as 1 or 12.
+ */
+const DOT_THOUSANDS = /(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.])/;
 
-function quantityOf(text: string): Pick<ExtractedLine, "quantity" | "unit" | "units_per_pack"> | null {
+type Quantity = Pick<ExtractedLine, "quantity" | "unit" | "units_per_pack"> & { unclear?: string };
+
+function quantityOf(text: string): Quantity | null {
   // Remove the size so "M8 x 30" is not read as a quantity.
   const t = text
     .toLowerCase()
@@ -19,6 +26,13 @@ function quantityOf(text: string): Pick<ExtractedLine, "quantity" | "unit" | "un
     .replace(/\b\d+(\.\d+)?\s?mm\b/g, " ")
     .replace(/\b(4\.6|8\.8|10\.9|12\.9|a[24]-[78]0|304|316|18-8)\b/g, " ")
     .replace(/\b(iso|din)\s?\d+\b/g, " ");
+  const q = readQuantity(t);
+  const dotted = t.match(DOT_THOUSANDS);
+  if (q && dotted) return { ...q, unclear: `"${dotted[0]}" may be ${dotted[0]} or ${dotted[0].replace(/\./g, "")}; confirm the quantity.` };
+  return q;
+}
+
+function readQuantity(t: string): Quantity | null {
 
   let m = t.match(/(\d[\d,]*)\s*(boxes|box|packs|pack|bags|bag)\s*(of|x|@)\s*(\d[\d,]*)/);
   if (m) return { quantity: NUMBER(m[1]!), unit: unitWord(m[2]!), units_per_pack: NUMBER(m[4]!) };
@@ -77,8 +91,9 @@ export class HeuristicExtractor implements Extractor {
       if (!FASTENER.test(row)) continue;
       const ref = row.match(/^\s*(\d{1,3})\s*[.)\]:-]\s+/);
       const body = ref ? row.slice(ref[0].length) : row;
-      const q = quantityOf(body);
-      if (!q) continue;
+      const found = quantityOf(body);
+      if (!found) continue;
+      const { unclear, ...q } = found;
       const p = parseFastenerText(body);
       const material: ExtractedLine["material"] =
         p.material === "stainless" || (!p.material && p.stainless_any) ? "stainless_unspecified" : (p.material ?? null);
@@ -94,9 +109,11 @@ export class HeuristicExtractor implements Extractor {
         grade: p.grade ?? null,
         finish: p.finish ?? null,
         ...q,
-        ...(TENTATIVE.test(body)
-          ? { uncertain: true, uncertainty_reason: "The quantity or item is tentative (\"about\", \"say\", a question mark)." }
-          : { uncertain: false, uncertainty_reason: null }),
+        ...(unclear
+          ? { uncertain: true, uncertainty_reason: unclear }
+          : TENTATIVE.test(body)
+            ? { uncertain: true, uncertainty_reason: "The quantity or item is tentative (\"about\", \"say\", a question mark)." }
+            : { uncertain: false, uncertainty_reason: null }),
       });
     }
     return { extraction: { rfq_reference: null, customer_name: null, lines, other_requests: [], suspicious_instructions: [] } };

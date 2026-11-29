@@ -60,6 +60,17 @@ describe("heuristic intake", () => {
     expect(table.extraction.lines[0]).toMatchObject({ line_ref: "3", thread: "M8", length_mm: 80, quantity: 250 });
   });
 
+  it("sends a dot-thousands quantity (\"1.000 Stk.\") to review instead of reading it as 1", async () => {
+    const r = await new HeuristicExtractor().extract({ kind: "text", name: "a.txt", text: "9  Zylinderschraube DIN 912 M8 x 30, 12.9   1.000   Stk." });
+    expect(r.extraction.lines[0]).toMatchObject({ thread: "M8", length_mm: 30, uncertain: true });
+    expect(r.extraction.lines[0]!.uncertainty_reason).toMatch(/1\.000 or 1000/);
+    const review = await reviewRfq(doc, { name: "h", extract: async () => r }, tools);
+    expect(review.lines[0]!.status).toBe("review");
+    // Material numbers and grades are not quantities with a separator.
+    const plain = await new HeuristicExtractor().extract({ kind: "text", name: "a.txt", text: "M8 x 30 1.4401 hex setscrew - 500 off" });
+    expect(plain.extraction.lines[0]).toMatchObject({ quantity: 500, uncertain: false });
+  });
+
   it("marks tentative wording as uncertain", async () => {
     const r = await new HeuristicExtractor().extract({ kind: "text", name: "a.txt", text: "M20 x 100 HDG hex bolts, say 50?" });
     expect(r.extraction.lines[0]!.uncertain).toBe(true);
