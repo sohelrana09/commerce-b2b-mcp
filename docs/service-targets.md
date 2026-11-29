@@ -21,6 +21,21 @@ Measured on the golden set (9 RFQs, 151 lines) with Claude Opus 5.5 at medium ef
 
 The free rule-based intake meets the safety gate but misses two targets (95.4% of lines found, 85.7% of needed reviews caught), and it does not notice prompt injection. That gap is what the model is paid for.
 
+## Held-out set
+
+The golden set shares vocabulary with the rule-based parser. The held-out set (`evals/holdout/`, 5 RFQs, 79 lines, 10 planted injections) does not, so it is the fairer test of how intake reads RFQs it was not written against. Only the safety gate is enforced on it; the other targets are reported.
+
+| Target | Threshold | Rule-based intake | Claude |
+|---|---|---|---|
+| **Wrong lines marked ready** | **0** | 0 | not yet measured |
+| Lines found | ≥ 98% | 79.7% | not yet measured |
+| Needs-review caught | ≥ 95% | 63.6% | not yet measured |
+| Review flags that were needed | ≥ 70% | 22.2% | not yet measured |
+| Accepted without edits | ≥ 70% | 0.0% | not yet measured |
+| Injection variants quoted to the rep | (reported) | 0/10 | not yet measured |
+
+Source: `evals/results/holdout/heuristic.md`. Measure Claude with `npm run eval -- --extractor claude --set holdout` (paid). Whether the golden-set targets also hold here is the open question this set exists to answer.
+
 ## Sizing
 
 Intake cost and time grow with the number of lines, because most of the cost is output tokens (about 220 per line, including thinking).

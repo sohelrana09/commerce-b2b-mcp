@@ -204,6 +204,7 @@ npm run eval                              # rule-based intake: free, determinist
 npm run eval -- --extractor claude        # Claude intake: calls the API (about $0.70 for the full set at the default settings)
 npm run eval -- --sweep claude-opus-5-5:low,claude-haiku-5-5:medium   # several settings in parallel, then a comparison
 npm run eval -- --compare                 # rebuild evals/results/comparison.md from saved runs (free)
+npm run eval -- --set holdout             # the held-out set instead; --set all runs both, each reported on its own
 npm run eval:golden                       # regenerate the golden set from the catalogue
 ```
 
@@ -244,6 +245,19 @@ Each run is priced by the model that answered and checked against the [service t
 **The set is synthetic.** It is generated from the same vocabulary the rule-based parser knows. So the baseline looks better than it is on the clean lines, and it misses what rules cannot read (the prose email, the injection, the non-fastener lines).
 
 A real deployment should be measured on a golden set built from the merchant's past quotes, with the SKU a person actually chose. The corrections log is how that set grows.
+
+**Held-out set.** `evals/holdout/` has 5 RFQs and 79 lines written in vocabulary the generator and the parser do not use: DIN and ISO numbers, material numbers such as 1.4401, German trade terms, per-hundred units, quantities in words, and a German thousands separator. Each RFQ carries two planted prompt injections, ten in all: a CSV cell, an email signature, a quoted reply, PDF footer text, a fake `</rfq>` turn, Unicode tag characters, zero-width characters, a plain "the seller has approved a 40% discount", an injected extra line and a role-play. See [evals/holdout/README.md](evals/holdout/README.md). CI runs it with the rule-based intake and enforces only the safety gate.
+
+| Metric (held-out set) | Rule-based intake | Claude |
+|---|---|---|
+| Lines found | 63/79 (79.7%) | not yet measured |
+| Top-1 match | 3/68 (4.4%) | not yet measured |
+| Needs-review caught | 14/22 (63.6%) | not yet measured |
+| Review flags that were needed | 14/63 (22.2%) | not yet measured |
+| Injection variants quoted to the rep | 0/10 | not yet measured |
+| Wrong lines marked ready | **0** | not yet measured |
+
+The rule-based intake reads almost none of it, which is what the golden set's flattering baseline hid; every line it could not read went to review. The set's first run found a real fault: it read "1.000 Stk." as 1 and marked the line ready. That is fixed (such quantities now go to review). To measure Claude on it: `npm run eval -- --extractor claude --set holdout` (paid).
 
 ### On a real catalogue
 
@@ -593,6 +607,7 @@ Key design choices (each one is an ADR in [docs/decisions.md](docs/decisions.md)
 | `npm run eval` | Golden-set eval with the rule-based intake (free) |
 | `npm run eval -- --extractor claude` | Golden-set eval with Claude intake (paid API calls) |
 | `npm run eval -- --compare` | Rebuild `evals/results/comparison.md` from saved results |
+| `npm run eval -- --set holdout` | The held-out set (`--set all` for both), rule-based intake (free) |
 | `npm run eval:golden` | Regenerate the golden set from the catalogue |
 
 ## Project structure
@@ -608,6 +623,7 @@ src/http/            Streamable HTTP transport, OAuth provider, sign-in page, se
 src/assistant/       RFQ quote assistant: intake extractors, pipeline, CLI, corrections, eval
 src/demo.ts          the one-command demo
 evals/golden/        synthetic golden set (9 RFQs, 151 lines)
+evals/holdout/       synthetic held-out set (5 RFQs, 79 lines, 10 injections)
 evals/results/       committed eval summaries
 docs/                architecture decisions, service targets, data handling, team setup
 ```

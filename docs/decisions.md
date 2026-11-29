@@ -160,6 +160,8 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 
 **Consequences.** The current set is synthetic and shares vocabulary with the rule-based parser, which flatters the baseline. The real measure is a set built from a merchant's past quotes; the rep corrections log grows it.
 
+**Update.** A held-out set (`evals/holdout/`) is written by hand in vocabulary the generator and the parser do not use, with ten planted injection variants scored one by one. It is scored and reported apart from the golden set (`--set holdout`, `--set all`), and the safety gate holds on both: a test and a CI step fail if either set marks a wrong line ready. Its first run found a wrong line marked ready by the rule-based intake ("1.000 Stk." read as 1), now fixed. Nothing is tuned against it, or it becomes a second golden set.
+
 ### 17. Fix matching with catalogue data, not prompts
 
 **Context.** On a real fastener catalogue, the assistant flagged 8 of 8 sample lines. Nyloc nuts are named "Hex Nyloc Nut", fine-pitch nuts have no pitch attribute, anchors share size names with screws.
