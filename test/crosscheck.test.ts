@@ -5,7 +5,7 @@ import { EXTRACTION_SYSTEM } from "../src/assistant/extract/claude.js";
 import { crossCheck } from "../src/assistant/extract/crosscheck.js";
 import { HeuristicExtractor } from "../src/assistant/extract/heuristic.js";
 import type { ExtractedLine } from "../src/assistant/extract/schema.js";
-import { reviewRfq } from "../src/assistant/pipeline.js";
+import { namedStandards, reviewRfq } from "../src/assistant/pipeline.js";
 
 /** A line as Claude intake might return it: the fields below are what it read from `raw_text`. */
 const read = (raw_text: string, over: Partial<ExtractedLine>): ExtractedLine => ({
@@ -82,6 +82,45 @@ describe("rule-based cross-check of intake (ADR 27)", () => {
     const doc = { kind: "text" as const, name: "a.txt", text: "1. M8x30 A4 hex setscrew - 2,000 off\n2. M10 nuts BZP - 5 boxes of 100\n3. M20 x 100 HDG hex bolts, say 50?" };
     const { extraction } = await new HeuristicExtractor().extract(doc);
     for (const l of extraction.lines) expect(crossCheck(l, doc.text)).toEqual([]);
+  });
+});
+
+describe("a standard the customer names (ADR 27)", () => {
+  const review = (text: string, over: Partial<ExtractedLine>) =>
+    reviewRfq(
+      { kind: "text", name: "a.txt", text },
+      { name: "claude:test", extract: async () => ({ extraction: { rfq_reference: null, customer_name: null, lines: [read(text, over)], other_requests: [], suspicious_instructions: [] } }) },
+      tools,
+    );
+  const size = { thread: "M8", length_mm: 30, head: "hex" as const, material: "stainless_a4" as const, quantity: 200 };
+
+  it("sends an ISO 4017 line matched to an ISO 4014 bolt to review", async () => {
+    // From the sweep: intake read "ISO 4017" as a bolt and described it as one, so the bolt won the tie on style words
+    // and the line was marked ready with no other flag.
+    const r = await review("ISO 4017 M8 L40, A4 - 300 nr", { ...size, length_mm: 40, quantity: 300, part_type: "bolt", description: "hex bolt M8 x 40 A4" });
+    const l = r.lines[0]!;
+    expect(l.match?.sku).toBe("HF-HXB-M8-40-A4");
+    expect(l.flags.map((f) => f.code)).toEqual(["standard_mismatch"]);
+    expect(l.status).toBe("review");
+    expect(l.flags.find((f) => f.code === "standard_mismatch")?.message).toMatch(/names ISO 4017; the matched part follows ISO 4014/);
+  });
+
+  it("passes a match that follows the standard named", async () => {
+    const r = await review("ISO 4017 M8 x 30 A4 hex setscrew - 200 off", { ...size, part_type: "screw" });
+    expect(r.lines[0]!.match?.standard).toBe("ISO 4017");
+    expect(r.lines[0]!.flags.map((f) => f.code)).not.toContain("standard_mismatch");
+  });
+
+  it("does not take a DIN number as its ISO successor: a rep confirms it", async () => {
+    const r = await review("DIN 933 M8 x 30 A4 hex setscrew - 200 off", { ...size, part_type: "screw" });
+    expect(r.lines[0]!.status).toBe("review");
+    expect(r.lines[0]!.flags.find((f) => f.code === "standard_mismatch")?.message).toMatch(/names DIN 933; the matched part follows ISO 4017/);
+  });
+
+  it("reads the standards written on a line", () => {
+    expect(namedStandards("DIN EN ISO 4017 M8x30")).toEqual(["ISO 4017"]);
+    expect(namedStandards("DIN 933 / ISO 4017 M8x30, iso4017 again")).toEqual(["DIN 933", "ISO 4017"]);
+    expect(namedStandards("M8x30 A4 hex setscrew")).toEqual([]);
   });
 });
 

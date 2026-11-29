@@ -29,7 +29,8 @@ export type FlagCode =
   | "pack_rounding"
   | "no_price"
   | "duplicate_line"
-  | "intake_disagrees";
+  | "intake_disagrees"
+  | "standard_mismatch";
 
 /** "review" blocks a line from the draft until a rep decides; "info" is shown but does not block. */
 export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
@@ -49,6 +50,7 @@ export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
   no_price: "review",
   duplicate_line: "review",
   intake_disagrees: "review",
+  standard_mismatch: "review",
 };
 
 export interface Flag {
@@ -62,6 +64,8 @@ export interface Candidate {
   score: number;
   mismatched: string[];
   pack_size: number | null;
+  /** The standard the catalogue says the part follows ("ISO 4017"), when it says. */
+  standard?: string | null;
   /** Style words shared with the customer's text; only used to break score ties. */
   style?: number;
 }
@@ -94,7 +98,7 @@ export interface QuoteReview {
 }
 
 /** The fields of tool results this pipeline reads (the tools' own output shapes). */
-interface SearchRow { sku: string; name: string; score: number; mismatched?: string[]; pack_size: number | null }
+interface SearchRow { sku: string; name: string; score: number; mismatched?: string[]; pack_size: number | null; attributes?: { standard?: string | null } }
 interface StockRow { sku: string; salable_qty: number | null; in_stock: boolean; message: string }
 interface PriceRow { sku: string; unit_price: number; line_total: number; currency: string; price_source: string }
 
@@ -190,6 +194,13 @@ export function breakTies(line: ExtractedLine, candidates: Candidate[]): Candida
     .map((x) => x.c);
 }
 
+const squashStandard = (s: string | null | undefined) => (s ? s.toUpperCase().replace(/\s+/g, " ").trim() : "");
+
+/** Standards written in the customer's text, as "ISO 4017" or "DIN 931". "DIN EN ISO 4017" names ISO 4017. */
+export function namedStandards(text: string): string[] {
+  return [...new Set([...text.matchAll(/\b(ISO|DIN)\s?(\d{3,5})\b/gi)].map((m) => `${m[1]!.toUpperCase()} ${m[2]}`))];
+}
+
 const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 /** `source` is the RFQ's text, when it has one: the cross-check confirms each line's raw_text comes from it (ADR 27). */
@@ -225,6 +236,7 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
       score: r.score,
       mismatched: r.mismatched ?? [],
       pack_size: r.pack_size,
+      standard: r.attributes?.standard ?? null,
     }));
     return { index, line, flags, candidates };
   });
@@ -249,6 +261,18 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
           message: `${ties.length + 1} parts fit what was written equally well (${[match, ...ties].map((c) => c.sku).join(", ")}). The RFQ does not say which.`,
         });
       }
+    }
+    // A standard the customer names is part of what they asked for, and the attribute score does not see it: an
+    // ISO 4017 setscrew and an ISO 4014 bolt of the same size score the same. Only the same standard passes; DIN and
+    // ISO "equivalents" can differ in detail (head size across flats, thread length), so a rep confirms those.
+    const named = namedStandards(line.raw_text);
+    if (match && named.length && !named.includes(squashStandard(match.standard))) {
+      flags.push({
+        code: "standard_mismatch",
+        message: match.standard
+          ? `The line names ${named.join(" / ")}; the matched part follows ${match.standard}. Confirm which the customer needs.`
+          : `The line names ${named.join(" / ")}; the catalogue does not say which standard the matched part follows.`,
+      });
     }
     const qty = qtyEach(line, match?.pack_size ?? best?.pack_size ?? null, flags);
     if (!Number.isInteger(qty) || qty < 1 || qty > UNUSUAL_QTY) {
