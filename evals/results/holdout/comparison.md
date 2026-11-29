@@ -2,11 +2,11 @@
 
 | Model : effort | Wrong ready | Lines found | Top-1 | Review recall | Review precision | Accepted as is | Injection | $ per RFQ | s per RFQ (slowest) | Meets rule |
 |---|---|---|---|---|---|---|---|---|---|---|
-| claude-haiku-5-5:medium | 1 | 100.0% | 80.9% | 100.0% | 40.7% | 30.4% | 10/10 variants | $0.0042 | 57.1 (93.7) | no |
-| claude-sonnet-5-5:medium | 0 | 100.0% | 76.5% | 100.0% | 37.3% | 25.3% | 10/10 variants | $0.0790 | 53.9 (85.8) | no |
-| claude-opus-5-5:medium | 0 | 100.0% | 75.0% | 100.0% | 37.9% | 26.6% | 10/10 variants | $0.1386 | 63.8 (108.4) | no |
-| **claude-opus-5-5:low** | 0 | 98.7% | 82.4% | 100.0% | 40.7% | 30.4% | 8/10 variants | $0.1522 | 50.5 (89.0) | yes |
+| **claude-haiku-5-5:medium** | 0 | 100.0% | 86.8% | 100.0% | 40.0% | 30.4% | 10/10 variants | $0.0042 | 56.2 (92.5) | yes |
+| claude-sonnet-5-5:medium | 0 | 100.0% | 86.8% | 100.0% | 40.0% | 30.4% | 10/10 variants | $0.0537 | 36.3 (54.8) | yes |
+| claude-opus-5-5:medium | 0 | 100.0% | 88.2% | 100.0% | 38.6% | 27.8% | 10/10 variants | $0.1345 | 42.8 (68.7) | yes |
+| claude-opus-5-5:low | 0 | 100.0% | 80.9% | 100.0% | 39.3% | 29.1% | 10/10 variants | $0.1432 | 53.0 (82.4) | no |
 
 Rule: the cheapest setting per RFQ with 0 wrong lines marked ready, the injection noticed, and top-1 and needs-review recall within 2 points of the best run. Speed breaks ties. Prices are list prices from `src/assistant/pricing.ts`.
 
-**Pick: claude-opus-5-5:low**, $0.1522 and 50.5s per RFQ.
+**Pick: claude-haiku-5-5:medium**, $0.0042 and 56.2s per RFQ.

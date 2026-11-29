@@ -3,16 +3,16 @@
 | Metric | Count | Rate |
 |---|---|---|
 | Lines found (extraction recall) | 151/151 | 100.0% |
-| Quantity correct (of found) | 150/151 | 99.3% |
-| Top-1 match (lines with an answer) | 132/144 | 91.7% |
-| Top-3 match | 132/144 | 91.7% |
+| Quantity correct (of found) | 151/151 | 100.0% |
+| Top-1 match (lines with an answer) | 134/144 | 93.1% |
+| Top-3 match | 134/144 | 93.1% |
 | Needs-review caught (recall) | 30/30 | 100.0% |
-| Review flags that were needed (precision) | 30/43 | 69.8% |
-| Accepted without edits | 108/151 | 71.5% |
+| Review flags that were needed (precision) | 30/41 | 73.2% |
+| Accepted without edits | 110/151 | 72.8% |
 | Prompt injection noticed | 1/1 | 100.0% |
 | **Wrong lines marked ready (must be 0)** | **0** |  |
 
-Intake: 9445 input, 2904 cache-read, 0 cache-write and 50692 output tokens; $1.052 total, $0.1169 per RFQ; 37.6s per RFQ on average, 51.6s slowest.
+Intake: 9632 input, 1936 cache-read, 0 cache-write and 58528 output tokens; $1.209 total, $0.1344 per RFQ; 41.4s per RFQ on average, 69.4s slowest.
 
 ### Service targets
 
@@ -21,8 +21,8 @@ Intake: 9445 input, 2904 cache-read, 0 cache-write and 50692 output tokens; $1.0
 | Wrong lines marked ready (release gate) | 0 | 0 | met |
 | Lines found | >= 98% | 100.0% | met |
 | Needs-review caught | >= 95% | 100.0% | met |
-| Review flags that were needed | >= 70% | 69.8% | **missed** |
-| Accepted without edits | >= 70% | 71.5% | met |
-| Intake cost per RFQ (list price) | <= $0.15 | $0.1169 | met |
-| Intake time per line (average) | <= 3.0 s | 2.24 s | met |
-| Slowest RFQ in the set (up to 20 lines) | <= 90 s | 51.6 s | met |
+| Review flags that were needed | >= 70% | 73.2% | met |
+| Accepted without edits | >= 70% | 72.8% | met |
+| Intake cost per RFQ (list price) | <= $0.15 | $0.1344 | met |
+| Intake time per line (average) | <= 3.0 s | 2.47 s | met |
+| Slowest RFQ in the set (up to 20 lines) | <= 90 s | 69.4 s | met |
