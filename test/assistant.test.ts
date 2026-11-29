@@ -71,6 +71,14 @@ describe("heuristic intake", () => {
     expect(plain.extraction.lines[0]).toMatchObject({ quantity: 500, uncertain: false });
   });
 
+  it("reads a nut grade on nuts and washers, so a graded washer is not taken as a plain one", async () => {
+    const x = new HeuristicExtractor();
+    const r = await x.extract({ kind: "text", name: "a.txt", text: "M12 grade 8 BZP flat washers - x 4000\nM 6 grade 8 BZP hex full nuts - 1k\nM10 x 70 grade 8.8 galvanised hexagon bolts - x 500" });
+    expect(r.extraction.lines.map((l) => [l.part_type, l.grade])).toEqual([["washer", "8"], ["nut", "8"], ["bolt", "8.8"]]);
+    const review = await reviewRfq(doc, { name: "h", extract: async () => r }, tools);
+    expect(review.lines.map((l) => l.status)).toEqual(["review", "ready", "ready"]);
+  });
+
   it("marks tentative wording as uncertain", async () => {
     const r = await new HeuristicExtractor().extract({ kind: "text", name: "a.txt", text: "M20 x 100 HDG hex bolts, say 50?" });
     expect(r.extraction.lines[0]!.uncertain).toBe(true);
@@ -141,7 +149,7 @@ describe("review pipeline", () => {
     expect(r.lines[0]!.flags.map((f) => f.code)).toEqual(["unusual_quantity"]);
   });
 
-  it("puts only ready lines in the draft by default, merging repeated SKUs", async () => {
+  it("puts only ready lines in the draft by default; a repeated SKU waits for review, then merges", async () => {
     const r = await reviewRfq(
       doc,
       fixed([
@@ -152,9 +160,13 @@ describe("review pipeline", () => {
       tools,
     );
     const d = draftInput(r);
-    expect(d.lines).toEqual([{ sku: "HF-HSS-M8-30-A4", qty: 500, note: "RFQ line 1, 2" }]);
-    expect(draftInput(r, { includeFlagged: true }).lines).toHaveLength(2);
-    expect(draftInput(r, { includeFlagged: true }).lines[1]!.note).toMatch(/^REVIEW: /);
+    // Line 2 repeats line 1's part, so it needs the customer's answer before it goes in (duplicate_line).
+    expect(d.lines).toEqual([{ sku: "HF-HSS-M8-30-A4", qty: 200, note: "RFQ line 1" }]);
+    const all = draftInput(r, { includeFlagged: true }).lines;
+    expect(all).toHaveLength(2);
+    expect(all[0]).toMatchObject({ sku: "HF-HSS-M8-30-A4", qty: 500 });
+    expect(all[0]!.note).toMatch(/^REVIEW: .*1, 2/);
+    expect(all[1]!.note).toMatch(/^REVIEW: /);
   });
 
   it("saves a draft only through the server's preview-then-confirm flow", async () => {
@@ -169,6 +181,14 @@ describe("review pipeline", () => {
     const saved = await tools.call("draft_negotiable_quote", { ...input, confirmation_token: preview.data.confirmation_token });
     expect(saved.data.status).toBe("draft_saved");
     expect(saved.data.quote.status).toBe("draft");
+  });
+
+  it("asks about a part that appears twice in one RFQ, on the later line only", async () => {
+    const spec = { part_type: "bolt" as const, head: "hex" as const, thread: "M10", length_mm: 70, material: "steel" as const, grade: "8.8", finish: "hot_dip_galvanised" as const };
+    const r = await reviewRfq(doc, fixed([line({ line_ref: "6", description: "M10 x 70 8.8 HDG hex bolt", ...spec }), line({ line_ref: "17", description: "M10 x 70 grade 8.8 galvanised hexagon bolts", ...spec })]), tools);
+    expect(r.lines[0]!.flags.map((f) => f.code)).not.toContain("duplicate_line");
+    expect(r.lines[1]!.status).toBe("review");
+    expect(r.lines[1]!.flags.find((f) => f.code === "duplicate_line")?.message).toMatch(/Same part as line 6 \(HF-HXB-M10-70-88G\)/);
   });
 
   it("shows prompt-injection text to the rep as quoted data", async () => {

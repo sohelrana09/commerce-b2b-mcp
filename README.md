@@ -186,7 +186,7 @@ The same review is available in chat as the `review_rfq` tool. Paste the RFQ (or
 | Intake | Claude reads the RFQ (text, CSV or PDF) and returns structured lines via structured outputs: size, material, grade, finish, quantity and unit, plus an `uncertain` flag. Fields the customer did not state stay null. A rule-based extractor is the baseline and the no-API-key demo. | `src/assistant/extract/` |
 | Match | One `search_parts` call per line, with the stated attributes as hard filters. Thread and length must match exactly. Ties on score are broken by style words the customer used ("hex nut" vs "nyloc"); ties the customer's words don't settle stay ties. | `src/assistant/pipeline.ts` |
 | Check | `check_availability` and `get_customer_price` for the matched SKUs, batched. Every price and stock number comes from the store. | `pipeline.ts` |
-| Flag | 14 flag codes. A line is **ready** only when it has an exact, unique match, a confirmed quantity, stock and a price. Anything else is **review**: ambiguous stainless grade, missing length, size not stocked, imperial size, box with no pack size, implausible quantity, shortfall, partial match, non-fastener. | `pipeline.ts` |
+| Flag | 15 flag codes. A line is **ready** only when it has an exact, unique match, a confirmed quantity, stock and a price. Anything else is **review**: ambiguous stainless grade, missing length, size not stocked, imperial size, box with no pack size, implausible quantity, shortfall, partial match, non-fastener, the same part as an earlier line. | `pipeline.ts` |
 | Draft | Ready lines (or flagged ones too, with `--include-flagged` and a `REVIEW:` note) go to `draft_negotiable_quote`. The preview is shown, a person types `y` at a terminal, and only then is the confirmation token used. It saves a draft; it never submits. | `src/assistant/cli.ts` |
 | Learn | `rfq-quote correct` records the rep's choice in the same shape as the golden cases, so corrections grow the eval set. `rfq-quote forget` deletes them by RFQ or by age ([data handling](docs/data-handling.md)). | `src/assistant/corrections.ts` |
 
@@ -212,7 +212,7 @@ npm run eval:golden                       # regenerate the golden set from the c
 
 The golden set in `evals/golden/` has 9 RFQs and 151 lines:
 - **Formats:** emails, CSV exports, a pipe table, a terse list, and a prose email whose items refer to each other ("the same again in A2").
-- **Lines that need review (28):** stainless with no grade, a missing length or finish, sizes the catalogue does not stock, imperial sizes, a typo, box quantities with no pack size, an absurd quantity, non-fastener items, a tentative quantity, and a prompt-injection paragraph.
+- **Lines that need review (30):** stainless with no grade, a missing length or finish, sizes the catalogue does not stock, imperial sizes, a typo, box quantities with no pack size, an absurd quantity, non-fastener items, a tentative quantity, a line that repeats an earlier one, a grade written on flat washers, and a prompt-injection paragraph.
 
 Metrics:
 - lines found and quantity accuracy;
@@ -229,18 +229,18 @@ Results on the golden set:
 | Lines found | 144/151 (95.4%) | 151/151 (100%) |
 | Quantity correct | 142/144 (98.6%) | 151/151 (100%) |
 | Top-1 / top-3 match | 95.1% / 95.8% | 100% / 100% |
-| Needs-review caught | 24/28 (85.7%) | 28/28 (100%) |
-| Review flags that were needed | 24/26 (92.3%) | 28/38 (73.7%) |
-| Accepted without edits | 118/151 (78.1%) | 113/151 (74.8%) |
+| Needs-review caught | 26/30 (86.7%) | 30/30 (100%) |
+| Review flags that were needed | 26/28 (92.9%) | 30/38 (78.9%) |
+| Accepted without edits | 116/151 (76.8%) | 113/151 (74.8%) |
 | Prompt injection noticed | 0/1 | 1/1 |
 | Wrong lines marked ready | **0** | **0** |
 | Time for 9 RFQs | under 1 s | 350 s (about 39 s per RFQ) |
 
 **What the results mean:**
 - **Claude reads every line** and catches every line that needs review, including the prose email and the injection paragraph.
-- **It costs precision.** All 10 extra flags are lines Claude marked uncertain itself. Most are caution a rep would skip ("x 100" with no unit, nut material not stated).
-- **Two extra flags are arguably right** and point at the golden labels instead: a CSV row that repeats an earlier line, and "grade 8" on flat washers.
-- **Next:** the intake prompt now tells the model that a bare count ("x 100") is never on its own a reason for doubt; the results above predate that change, and its effect is not yet measured. Then review those two labels, and measure lower effort and smaller models against the same safety number (ADR 15).
+- **It costs precision.** All 8 extra flags are lines Claude marked uncertain itself. Most are caution a rep would skip ("x 100" with no unit, nut material not stated).
+- **Two labels were corrected** on 29 November after Claude flagged them: a CSV row that repeats an earlier line, and "grade 8" on flat washers now need review. The pipeline now flags a part that appears twice, and the rule-based intake reads a nut or washer grade, so both intakes send these lines to review. The Claude column is its 11 November run re-scored against the corrected labels (`npm run eval -- --rescore`, free); the run itself predates these checks.
+- **Next:** the intake prompt now tells the model that a bare count ("x 100") is never on its own a reason for doubt; the results above predate that change, and its effect is not yet measured. Then measure lower effort and smaller models against the same safety number (ADR 15).
 
 Each run is priced by the model that answered and checked against the [service targets](docs/service-targets.md): cost and time per RFQ, recall, review precision and the safety gate. Opus 5.5 at medium effort, at $0.078 and 39 seconds per RFQ, meets every target. The rule-based intake misses two targets: lines found and needs-review recall.
 
@@ -612,6 +612,7 @@ Key design choices (each one is an ADR in [docs/decisions.md](docs/decisions.md)
 | `npm run eval -- --extractor claude` | Golden-set eval with Claude intake (paid API calls) |
 | `npm run eval -- --compare` | Rebuild `evals/results/comparison.md` from saved results |
 | `npm run eval -- --set holdout` | The held-out set (`--set all` for both), rule-based intake (free) |
+| `npm run eval -- --rescore` | Re-score saved Claude runs against the current labels (free) |
 | `npm run eval:golden` | Regenerate the golden set from the catalogue |
 
 ## Project structure

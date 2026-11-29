@@ -143,11 +143,13 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 
 ### 14. A line is ready only on an exact, unique, stocked, priced match
 
-**Decision.** Thread and length must match exactly. A line is ready only with a unique best match on every stated attribute, a confirmed quantity, stock and a store price. Fourteen flag codes explain everything else (stainless grade not stated, no length, size not stocked, box with no pack size, implausible quantity, shortfall, non-fastener and more). By default only ready lines go into the draft.
+**Decision.** Thread and length must match exactly. A line is ready only with a unique best match on every stated attribute, a confirmed quantity, stock and a store price. Fifteen flag codes explain everything else (stainless grade not stated, no length, size not stocked, box with no pack size, implausible quantity, shortfall, non-fastener, the same part as an earlier line, and more). By default only ready lines go into the draft.
 
 **Rejected.** A confidence threshold on a single score. It hides why a line is uncertain, and an 0.9 score can still be the wrong thread.
 
 **Consequences.** More lines go to review than a confident model would send, by design. The rep sees why each line is flagged and the alternatives.
+
+**Update.** A part matched on an earlier line of the same RFQ now flags the later line (`duplicate_line`): the customer may have repeated it by mistake or want more, and quoting both unasked could double a delivery. The golden labels for that case and for a grade written on flat washers were corrected to need review, and the rule-based intake now reads nut grades ("grade 8", "cl. 8") so a graded washer no longer matches a plain one.
 
 ### 15. Model, effort and caching for intake
 

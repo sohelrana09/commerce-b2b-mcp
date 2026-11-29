@@ -26,7 +26,8 @@ export type FlagCode =
   | "short_stock"
   | "stock_unconfirmed"
   | "pack_rounding"
-  | "no_price";
+  | "no_price"
+  | "duplicate_line";
 
 /** "review" blocks a line from the draft until a rep decides; "info" is shown but does not block. */
 export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
@@ -44,6 +45,7 @@ export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
   stock_unconfirmed: "info",
   pack_rounding: "info",
   no_price: "review",
+  duplicate_line: "review",
 };
 
 export interface Flag {
@@ -300,6 +302,22 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction):
         else if (one.data?.error?.retryable) throw toolFailure("get_customer_price", one);
       }
     }
+  }
+
+  // The same part twice in one RFQ is either a repeat by mistake or an extra quantity; only the customer knows.
+  // The first line stays as it is; each later one asks. Quoting both unasked could double a delivery.
+  const firstWith = new Map<string, LineReview>();
+  for (const r of reviews) {
+    if (!r.match) continue;
+    const first = firstWith.get(r.match.sku);
+    if (!first) {
+      firstWith.set(r.match.sku, r);
+      continue;
+    }
+    r.flags.push({
+      code: "duplicate_line",
+      message: `Same part as line ${first.line.line_ref ?? first.index + 1} (${r.match.sku}). Ask whether this repeats that line or adds to it.`,
+    });
   }
 
   for (const r of reviews) {

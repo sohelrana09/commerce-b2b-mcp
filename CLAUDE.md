@@ -13,6 +13,7 @@ MCP server for Adobe Commerce B2B (company users, negotiable quotes) plus an RFQ
 | `npm run eval` | Golden-set eval with the rule-based intake | Free |
 | `npm run eval -- --compare` | Rebuild `evals/results/comparison.md` from saved results | Free |
 | `npm run eval -- --set holdout` | Held-out set (`--set all`: both, reported separately) | Free; paid with `--extractor claude` |
+| `npm run eval -- --rescore` | Re-score saved Claude runs against current labels | Free |
 | `npm run eval -- --extractor claude` | Golden-set eval with Claude intake | **Paid API calls** |
 | `npm run eval -- --sweep ...` | Several Claude settings in parallel | **Paid, several times over** |
 | `rfq-quote review <file>` | Defaults to Claude intake; pass `--extractor heuristic` for free | **Paid by default** |

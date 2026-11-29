@@ -15,6 +15,12 @@ const NUMBER = (s: string) => Number(s.replace(/,/g, ""));
  */
 const DOT_THOUSANDS = /(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.])/;
 
+/**
+ * A nut property class ("grade 8", "cl. 8", "class 10"). The parser only reads bolt classes such as 8.8, so a grade
+ * written on a nut or washer was dropped and a washer marked "grade 8" matched a plain washer as if nothing was said.
+ */
+const NUT_GRADE = /\b(?:grade|gr|class|cl|fkl|pc)\.?\s*(5|6|8|10|12)(?![.\d])/i;
+
 type Quantity = Pick<ExtractedLine, "quantity" | "unit" | "units_per_pack"> & { unclear?: string };
 
 function quantityOf(text: string): Quantity | null {
@@ -95,6 +101,10 @@ export class HeuristicExtractor implements Extractor {
       if (!found) continue;
       const { unclear, ...q } = found;
       const p = parseFastenerText(body);
+      if (!p.grade && (p.part_type === "nut" || p.part_type === "washer")) {
+        const g = body.match(NUT_GRADE);
+        if (g) p.grade = g[1]!;
+      }
       const material: ExtractedLine["material"] =
         p.material === "stainless" || (!p.material && p.stainless_any) ? "stainless_unspecified" : (p.material ?? null);
       lines.push({

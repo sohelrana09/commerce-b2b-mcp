@@ -8,6 +8,7 @@
  *                                         # several Claude settings in parallel, then a comparison
  *   npm run eval -- --compare             # rebuild evals/results/comparison.md from saved results (free)
  *   npm run eval -- --set holdout         # the held-out set instead (evals/holdout); --set all runs both
+ *   npm run eval -- --rescore             # re-score saved Claude runs against the current labels (free)
  *
  * Runs every RFQ in a set through the real pipeline against the mock store
  * (in-process MCP server, Harbour Marine Engineering buyer) and scores it
@@ -319,6 +320,31 @@ export function compare(saved: Saved[], label?: string): string {
   ].join("\n");
 }
 
+/**
+ * Score saved Claude runs again against the set's current expected.json, after a label change. The runs themselves
+ * (what the model returned, matches, prices) are unchanged; only their scores and summaries are rewritten.
+ */
+function rescore(dir: string, outDir: string, label?: string): string[] {
+  const expected = JSON.parse(readFileSync(join(dir, "expected.json"), "utf8")) as ExpectedDoc[];
+  return readdirSync(outDir)
+    .filter((f) => f.startsWith("claude_") && f.endsWith(".json"))
+    .map((f) => {
+      const saved = JSON.parse(readFileSync(join(outDir, f), "utf8")) as Saved;
+      const byDoc = new Map(saved.runs.map((r) => [r.document, r]));
+      const runs = expected.map((d) => {
+        const r = byDoc.get(d.file);
+        if (!r) throw new Error(`${f} has no run for ${d.file}; run the eval again instead.`);
+        return r;
+      });
+      const scores = score(expected, runs);
+      const cost = costOf(runs);
+      const md = summarise(label ? `${saved.extractor} (${label})` : saved.extractor, scores, cost);
+      writeFileSync(join(outDir, f), JSON.stringify({ ...saved, scores, cost, runs }, null, 2));
+      writeFileSync(join(outDir, f.replace(/\.json$/, ".md")), `${md}\n`);
+      return md;
+    });
+}
+
 function writeComparison(outDir: string, label?: string): string {
   const saved = readdirSync(outDir)
     .filter((f) => f.startsWith("claude_") && f.endsWith(".json"))
@@ -334,6 +360,7 @@ async function main() {
       extractor: { type: "string", default: "heuristic" },
       sweep: { type: "string" },
       compare: { type: "boolean", default: false },
+      rescore: { type: "boolean", default: false },
       set: { type: "string", default: "golden" },
       golden: { type: "string" },
       out: { type: "string" },
@@ -345,6 +372,13 @@ async function main() {
   // Each set keeps its own results folder, so the two are never scored or compared together.
   const sets = names.map((n) => ({ label: n === "golden" ? undefined : n, dir: values.golden ?? SETS[n].dir, out: values.out ?? SETS[n].out }));
 
+  if (values.rescore) {
+    for (const set of sets) {
+      for (const md of rescore(set.dir, set.out, set.label)) console.log(`${md}\n`);
+      console.log(`${writeComparison(set.out, set.label)}\n`);
+    }
+    return;
+  }
   if (values.compare) {
     for (const set of sets) console.log(`${writeComparison(set.out, set.label)}\n`);
     return;

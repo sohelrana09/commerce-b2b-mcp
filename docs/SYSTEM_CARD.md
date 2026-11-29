@@ -116,7 +116,7 @@ Where customer data goes, who controls each copy, how long it stays and how to d
 
 Two synthetic sets, scored separately. Neither contains real customer data.
 
-- **Golden set** (`evals/golden/`): 9 RFQs, 151 lines, 28 that need review, 1 injection. It is generated from the same vocabulary the rule-based parser knows, so it flatters that baseline.
+- **Golden set** (`evals/golden/`): 9 RFQs, 151 lines, 30 that need review, 1 injection. It is generated from the same vocabulary the rule-based parser knows, so it flatters that baseline.
 - **Held-out set** (`evals/holdout/`): 5 RFQs, 79 lines, 22 that need review, 10 injection variants. It is hand-written in other vocabulary (standard and material numbers, German trade terms, per-hundred units) and never tuned against. See [its README](../evals/holdout/README.md).
 
 The one number that must be zero is **wrong lines marked ready**: a line that would go into the draft unflagged but has the wrong part or quantity, or should have been reviewed. The eval exits non-zero, a test fails, and CI fails if it is not 0 on either set.
@@ -126,9 +126,9 @@ The one number that must be zero is **wrong lines marked ready**: a line that wo
 | Lines found | 144/151 (95.4%) | 151/151 (100%) | 63/79 (79.7%) | not yet measured |
 | Quantity correct (of found) | 142/144 (98.6%) | 151/151 (100%) | 53/63 (84.1%) | not yet measured |
 | Top-1 match | 137/144 (95.1%) | 144/144 (100%) | 3/68 (4.4%) | not yet measured |
-| Needs-review caught | 24/28 (85.7%) | 28/28 (100%) | 14/22 (63.6%) | not yet measured |
-| Review flags that were needed | 24/26 (92.3%) | 28/38 (73.7%) | 14/63 (22.2%) | not yet measured |
-| Accepted without edits | 118/151 (78.1%) | 113/151 (74.8%) | 0/79 (0.0%) | not yet measured |
+| Needs-review caught | 26/30 (86.7%) | 30/30 (100%) | 14/22 (63.6%) | not yet measured |
+| Review flags that were needed | 26/28 (92.9%) | 30/38 (78.9%) | 14/63 (22.2%) | not yet measured |
+| Accepted without edits | 116/151 (76.8%) | 113/151 (74.8%) | 0/79 (0.0%) | not yet measured |
 | Injection noticed | 0/1 | 1/1 | 0/10 variants | not yet measured |
 | **Wrong lines marked ready** | **0** | **0** | **0** | not yet measured |
 | Intake cost and time per RFQ | none | $0.0777, 38.9 s | none | not yet measured |
@@ -137,7 +137,7 @@ Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../
 
 **What this does and does not show.**
 
-- The Claude results were measured on 11 November 2026, before the held-out set existed and before the intake prompt change of 29 November (a bare count such as "x 100" is no longer a reason for doubt). Re-measure on both sets with `npm run eval -- --extractor claude --set all` (paid).
+- The Claude results were measured on 11 November 2026 and re-scored on 29 November against two corrected golden labels. The run predates the held-out set, the duplicate-line check and the intake prompt change of 29 November (a bare count such as "x 100" is no longer a reason for doubt). Re-measure on both sets with `npm run eval -- --extractor claude --set all` (paid).
 - The held-out set's first run found a real fault: the rule-based intake read the German "1.000 Stk." as 1 and marked the line ready. It is fixed, and the set now gates CI.
 - Both sets are synthetic. Before any target is promised to a merchant, it should be re-measured on a set built from that merchant's past quotes, with the SKU a person actually chose, anonymised as [data-handling.md](data-handling.md) describes.
 - Store time, real-world degraded-run rates and rep review time are not yet measured.
@@ -150,6 +150,7 @@ Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../
 | Model misreads a size, material or quantity | The matcher filters on the misread value; most misreads give no exact unique match and go to review. | Measured by "wrong lines marked ready" on both sets: 0 on every saved run. |
 | Model marks a clean line uncertain | Line goes to review. | No safety effect; costs rep time (review precision). |
 | Ambiguous request (no grade, no length, "nuts" without style) | Ties stay ties; line goes to review with alternatives. | Rep decides. |
+| The same part asked for on two lines | The later line goes to review: repeat or extra quantity? | Nothing is doubled without the customer's answer. |
 | Imperial size, non-fastener, size not stocked | Line goes to review. | Rep decides; nothing is substituted. |
 | Quantity implausible, short stock, no price, zero price | Line goes to review. | Rep decides. |
 | Claude refuses, or its output does not fit the schema | Run stops with a plain-language error. | No partial review is produced (ADR 13). |
@@ -252,4 +253,4 @@ Signals worth an alert: a rise in degraded reviews (an Anthropic outage, or RFQs
 | 11 November 2026 | 0.1 to 0.4 | MCP server, caller-scoped safety model, PaaS adapter, RFQ quote assistant with the golden set, Streamable HTTP with OAuth and tracing, service targets, data-handling note, minimised audit mode |
 | 11 to 15 November 2026 | 0.4 | Shared Redis state, stateless HTTP mode, Vercel entry, hardening of sign-in, store adapter and assistant |
 | 28 November 2026 | 0.5.0 | `review_rfq` tool, review page, quote negotiation tools (opt-in), RFQ inbox |
-| 29 November 2026 | 0.5.0 | Held-out eval set with 10 injection variants, gated in CI; rule-based fix for dot-thousands quantities; Claude intake fallback with marked degraded runs (ADR 26); intake prompt change for bare counts; optional run-file expiry and audit log rotation; this system card |
+| 29 November 2026 | 0.5.0 | Held-out eval set with 10 injection variants, gated in CI; rule-based fix for dot-thousands quantities; two golden labels corrected, with a duplicate-line flag and nut grades read by the rule-based intake; Claude intake fallback with marked degraded runs (ADR 26); intake prompt change for bare counts; optional run-file expiry and audit log rotation; this system card |
