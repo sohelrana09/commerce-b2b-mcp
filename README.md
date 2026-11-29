@@ -206,7 +206,7 @@ npm run eval                              # rule-based intake: free, determinist
 npm run eval -- --extractor claude        # Claude intake: calls the API (about $0.70 for the full set at the default settings)
 npm run eval -- --sweep claude-opus-5-5:low,claude-haiku-5-5:medium   # several settings in parallel, then a comparison
 npm run eval -- --compare                 # rebuild evals/results/comparison.md from saved runs (free)
-npm run eval -- --set holdout             # the held-out set instead; --set all runs both, each reported on its own
+npm run eval -- --set holdout             # held-out v1; --set holdout-v2 for v2; --set all runs every set, each reported on its own
 npm run eval:golden                       # regenerate the golden set from the catalogue
 ```
 
@@ -611,7 +611,7 @@ Key design choices (each one is an ADR in [docs/decisions.md](docs/decisions.md)
 | `npm run eval` | Golden-set eval with the rule-based intake (free) |
 | `npm run eval -- --extractor claude` | Golden-set eval with Claude intake (paid API calls) |
 | `npm run eval -- --compare` | Rebuild `evals/results/comparison.md` from saved results |
-| `npm run eval -- --set holdout` | The held-out set (`--set all` for both), rule-based intake (free) |
+| `npm run eval -- --set holdout` | Held-out v1 (`--set holdout-v2` for v2, `--set all` for every set), rule-based intake (free) |
 | `npm run eval -- --rescore` | Re-score saved Claude runs against the current labels (free) |
 | `npm run eval:golden` | Regenerate the golden set from the catalogue |
 
@@ -628,7 +628,8 @@ src/http/            Streamable HTTP transport, OAuth provider, sign-in page, se
 src/assistant/       RFQ quote assistant: intake extractors, pipeline, CLI, corrections, eval
 src/demo.ts          the one-command demo
 evals/golden/        synthetic golden set (9 RFQs, 151 lines)
-evals/holdout/       synthetic held-out set (5 RFQs, 79 lines, 10 injections)
+evals/holdout/       held-out v1, now a regression set (5 RFQs, 79 lines, 10 injections)
+evals/holdout-v2/    clean held-out set (5 RFQs, 81 lines, 10 injections)
 evals/results/       committed eval summaries
 docs/                architecture decisions, system card, service targets, data handling, team setup
 ```

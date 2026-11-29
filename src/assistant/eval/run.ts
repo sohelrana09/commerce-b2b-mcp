@@ -7,7 +7,7 @@
  *   npm run eval -- --sweep claude-opus-5-5:low,claude-sonnet-5-5:medium
  *                                         # several Claude settings in parallel, then a comparison
  *   npm run eval -- --compare             # rebuild evals/results/comparison.md from saved results (free)
- *   npm run eval -- --set holdout         # the held-out set instead (evals/holdout); --set all runs both
+ *   npm run eval -- --set holdout         # held-out v1 (evals/holdout); --set holdout-v2 for v2; --set all runs every set
  *   npm run eval -- --rescore             # re-score saved Claude runs against the current labels (free)
  *
  * Runs every RFQ in a set through the real pipeline against the mock store
@@ -51,6 +51,8 @@ interface ExpectedDoc {
 export const SETS = {
   golden: { dir: "evals/golden", out: "evals/results" },
   holdout: { dir: "evals/holdout", out: "evals/results/holdout" },
+  /** Written after v1 was used to fix bugs (evals/holdout/README.md); never tuned against. */
+  "holdout-v2": { dir: "evals/holdout-v2", out: "evals/results/holdout-v2" },
 } as const;
 export type SetName = keyof typeof SETS;
 
@@ -366,9 +368,9 @@ async function main() {
       out: { type: "string" },
     },
   });
-  const names: SetName[] = values.set === "all" ? ["golden", "holdout"] : values.set === "golden" || values.set === "holdout" ? [values.set] : [];
-  if (!names.length) throw new Error("--set must be golden, holdout or all.");
-  if (names.length > 1 && (values.golden || values.out)) throw new Error("--golden and --out apply to one set; pass --set golden or --set holdout with them.");
+  const names: SetName[] = values.set === "all" ? (Object.keys(SETS) as SetName[]) : values.set in SETS ? [values.set as SetName] : [];
+  if (!names.length) throw new Error(`--set must be ${Object.keys(SETS).join(", ")} or all.`);
+  if (names.length > 1 && (values.golden || values.out)) throw new Error("--golden and --out apply to one set; pass a single --set with them.");
   // Each set keeps its own results folder, so the two are never scored or compared together.
   const sets = names.map((n) => ({ label: n === "golden" ? undefined : n, dir: values.golden ?? SETS[n].dir, out: values.out ?? SETS[n].out }));
 
