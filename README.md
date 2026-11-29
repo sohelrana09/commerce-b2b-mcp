@@ -11,7 +11,7 @@
 
 **An open-source MCP server that lets an AI agent work as a B2B buyer's or sales rep's assistant on Adobe Commerce, scoped to one company user and safe by default.**
 
-Built by [Sohel Rana](https://sohelrana.io), Adobe Certified Master Architect and Claude Certified Architect – Foundations (CCAR-F).
+Built by [Sohel Rana](https://sohelrana.io), Adobe Certified Master Architect and Claude Certified Architect – Professional (CCAR-P) and Foundations.
 
 **[Demo in one command](#see-it-in-one-command)** · [Quick start](#quick-start) · [Safety model](#safety-model) · [Quote assistant](#rfq-quote-assistant) · [Architecture decisions](docs/decisions.md) · [Contributing](CONTRIBUTING.md)
 
