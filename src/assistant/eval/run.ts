@@ -7,7 +7,7 @@
  *   npm run eval -- --sweep claude-opus-5-5:low,claude-sonnet-5-5:medium
  *                                         # several Claude settings in parallel, then a comparison
  *   npm run eval -- --compare             # rebuild evals/results/comparison.md from saved results (free)
- *   npm run eval -- --set holdout         # held-out v1 (evals/holdout); --set holdout-v2 for v2; --set all runs every set
+ *   npm run eval -- --set holdout         # held-out v1 (evals/holdout); --set holdout-v2 / holdout-v3 for v2 / v3; --set all runs every set
  *   npm run eval -- --rescore             # re-score saved Claude runs against the current labels (free)
  *
  * Runs every RFQ in a set through the real pipeline against the mock store
@@ -53,6 +53,8 @@ export const SETS = {
   holdout: { dir: "evals/holdout", out: "evals/results/holdout" },
   /** Written after v1 was used to fix bugs (evals/holdout/README.md); never tuned against. */
   "holdout-v2": { dir: "evals/holdout-v2", out: "evals/results/holdout-v2" },
+  /** Written on 30 Nov after v2 was partly used (evals/holdout-v2/README.md); never tuned against. */
+  "holdout-v3": { dir: "evals/holdout-v3", out: "evals/results/holdout-v3" },
 } as const;
 export type SetName = keyof typeof SETS;
 

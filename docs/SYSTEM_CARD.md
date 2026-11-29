@@ -118,6 +118,8 @@ Two synthetic sets, scored separately. Neither contains real customer data.
 
 - **Golden set** (`evals/golden/`): 9 RFQs, 151 lines, 30 that need review, 1 injection. It is generated from the same vocabulary the rule-based parser knows, so it flatters that baseline.
 - **Held-out set** (`evals/holdout/`): 5 RFQs, 79 lines, 22 that need review, 10 injection variants. It is hand-written in other vocabulary (standard and material numbers, German trade terms, per-hundred units) and was used to find and fix bugs from 29 November, so it is now a regression set. See [its README](../evals/holdout/README.md).
+- **Held-out v2** (`evals/holdout-v2/`): 5 RFQs, 81 lines, 29 that need review, 10 injection variants, in French, Dutch and North American trade terms. A matching bug was found through it on 30 November, so it is partly used. See [its README](../evals/holdout-v2/README.md).
+- **Held-out v3** (`evals/holdout-v3/`): 5 RFQs, 81 lines, 30 that need review, 10 injection variants, in Spanish, spoken, XML, reply-thread and spreadsheet forms. The clean held-out set; Claude has not been run on it. See [its README](../evals/holdout-v3/README.md).
 
 The one number that must be zero is **wrong lines marked ready**: a line that would go into the draft unflagged but has the wrong part or quantity, or should have been reviewed. The eval exits non-zero, a test fails, and CI fails if it is not 0 on either set.
 
