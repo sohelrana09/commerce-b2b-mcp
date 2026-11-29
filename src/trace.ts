@@ -8,6 +8,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export interface Trace {
   trace_id: string;
   upstream: { calls: number; ms: number; errors: number };
+  /** Set when RFQ intake fell back to the rule-based reader during this call (ADR 26). */
+  degraded?: { reason: string; primary: string; fallback: string };
 }
 
 const store = new AsyncLocalStorage<Trace>();
@@ -18,6 +20,12 @@ export function runTraced<T>(trace: Trace, fn: () => Promise<T>): Promise<T> {
 
 export function currentTrace(): Trace | undefined {
   return store.getStore();
+}
+
+/** Record on the current trace, if any, that RFQ intake ran degraded. */
+export function markDegraded(d: NonNullable<Trace["degraded"]>): void {
+  const t = store.getStore();
+  if (t) t.degraded = d;
 }
 
 /** Record one upstream request on the current trace, if any. */

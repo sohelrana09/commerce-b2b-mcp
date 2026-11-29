@@ -29,6 +29,7 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 | 23 | [Submitting and closing quotes are opt-in writes](#23-submitting-and-closing-quotes-are-opt-in-writes) | Human oversight |
 | 24 | [A review page for reps, beside the MCP endpoint](#24-a-review-page-for-reps-beside-the-mcp-endpoint) | Delivery, security |
 | 25 | [RFQs from an IMAP inbox, reviewed but never drafted](#25-rfqs-from-an-imap-inbox-reviewed-but-never-drafted) | Intake, safety |
+| 26 | [Fall back to the rule-based intake when Claude is down, and say so](#26-fall-back-to-the-rule-based-intake-when-claude-is-down-and-say-so) | Resilience, safety |
 
 ---
 
@@ -137,6 +138,8 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 **Rejected.** Free-text extraction parsed with regex (brittle). Giving intake tool access (a hostile RFQ could trigger actions).
 
 **Consequences.** The worst a hostile RFQ can do is corrupt fields in a schema-checked output, which the flags then catch.
+
+**Update.** Refusals and output that does not fit the schema still stop the run. Truncated output now falls back to the rule-based intake instead, as a marked degraded run (decision 26), because a cut-off answer says the RFQ is long, not that it is hostile.
 
 ### 14. A line is ready only on an exact, unique, stocked, priced match
 
@@ -267,3 +270,19 @@ It never drafts or sends anything. A person does that on the page, with the usua
 **Rejected.** Running the poller inside the HTTP server. Over HTTP, the config forbids a fixed store identity, so that no client can share one (decision 11). The poller needs exactly one, so it gets its own process and settings. Drafting automatically from mail (a hostile or mistaken email would reach the store without a person). Provider-specific APIs such as Microsoft Graph or the Gmail API (more setup and tied to one vendor; IMAP covers them all). Storing the original email (the review keeps what the rep needs; decision 18).
 
 **Consequences.** The web page and the poller must share Redis (`COMMERCE_STATE_STORE=redis`). Without `COMMERCE_INBOX_AUTHSERV_ID`, the allowlist trusts the From header, which anyone can forge, so startup warns; the daily budget still caps the damage. With Claude intake, every email is a paid call, so startup says so. Two new dependencies, `imapflow` and `mailparser`, both MIT, are pinned to exact versions.
+
+### 26. Fall back to the rule-based intake when Claude is down, and say so
+
+**Context.** With Claude intake, an API timeout, an overload or a 5xx stopped the review: the tool returned "unavailable, try again", the review page showed an error, and the rep had nothing. Truncated output also stopped the run (decision 13). The rule-based intake already exists, reads text and CSV, has no tools, and holds the same safety gate on both eval sets. It finds fewer lines and never reports injected instructions.
+
+**Decision.** `FallbackExtractor` wraps Claude intake. Each call has a 180-second timeout and at most two SDK retries (the SDK retries 408, 409, 429, 5xx and lost connections). If the call still ends in a timeout, a lost connection, a 5xx or 529, or a cut-off answer (`max_tokens`), the rule-based intake reads the same text. The run is then marked `degraded: true` with the reason (`timeout`, `unavailable` or `truncated`) and the intake that failed. That shows in four places:
+- a warning at the top of the review sheet, the review page and the `review_rfq` result, saying the rule-based intake read the RFQ, finds fewer lines and did not check for injected instructions;
+- the run file and saved review, through `degraded`, with `extractor: "heuristic"`;
+- the current trace, and so the `review_rfq` audit line (`degraded: { reason, primary, fallback }`);
+- one stderr line with the reason and the two intakes, never RFQ text.
+
+Everything else still stops the run: a refusal and output that does not fit the schema (decision 13), any other 4xx (a bad or oversized document fails the same way every time), and a 429 (the account's own rate limit, fixed by waiting). A PDF has no fallback, because the rule-based intake cannot read one. `COMMERCE_RFQ_FALLBACK=off` turns the fallback off. The inbox poller (decision 25) never uses it: nobody is waiting, so an outage leaves the mail for the next poll, which gives a better review for the same price. The eval never uses it either, so a model outage fails the eval instead of quietly scoring the rule-based intake under Claude's name.
+
+**Rejected.** Retrying until Claude answers (a rep waits minutes for nothing during an outage). A second model as the fallback (another paid call, more variance, and the same provider outage may hit it). Marking every line of a degraded run for review (the rule-based intake already sends every line it cannot read cleanly to review, and the gate holds for it on both sets; flagging the rest as well would hide which lines need a decision). Falling back silently (the rep would trust a review that missed lines and injected text).
+
+**Consequences.** During an outage, reps get a review with fewer lines found instead of an error. The safety gate is measured for the rule-based intake on both sets, and a test runs both sets through each injected failure and checks that no wrong line is marked ready. Injected instructions are not reported on a degraded run, so the warning tells the rep to compare with the original. A truncated answer has already been paid for; its cost is not added to the run's usage. Degraded runs are not yet counted anywhere except the audit log: a rate of degraded runs per day is the number to watch (see the system card).

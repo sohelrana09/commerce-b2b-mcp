@@ -54,7 +54,7 @@ RFQs above about 30 lines should run in the background and notify the rep when r
 ## What these targets do not cover yet
 
 - **Store time.** Matching, stock and price calls go to the merchant's store. The audit log now records store calls and their time for every tool call (`upstream` in each line), so this can be measured per store. The golden set runs against the mock store, where it is negligible.
-- **Claude API outages.** There is no automatic fallback yet. The rule-based intake is the natural degraded mode: lower recall, same safety gate.
+- **Claude API outages.** The rule-based intake now takes over on a timeout, an overload, a 5xx or a cut-off answer, and the run is marked degraded (ADR 26). Its numbers are the rule-based columns above: lower recall, same safety gate. How often runs are degraded is not yet measured; the audit log's `degraded` field is where to count it.
 - **Real RFQs.** The golden set is synthetic. The targets should be re-measured on a set built from the merchant's past quotes before they are promised in a contract.
 - **Cheaper settings.** The sweep across effort levels and smaller models (`npm run eval -- --sweep ...`) is built but not yet run. At the current cost the saving is small; it matters at high volume.
 

@@ -35,6 +35,8 @@ export interface RfqConfig {
   extractor: "heuristic" | "claude";
   model?: string;
   effort?: (typeof RFQ_EFFORTS)[number];
+  /** What reads the RFQ when Claude intake times out, is down or is cut off (ADR 26). Default "heuristic". */
+  fallback: "heuristic" | "off";
   /** How long saved reviews are kept (web page and inbox). */
   retentionDays: number;
   /** JSONL file for rep corrections from the web page. Unset: corrections are not recorded. */
@@ -325,8 +327,11 @@ export function loadRfqConfig(env: NodeJS.ProcessEnv): RfqConfig {
   }
   const model = env.COMMERCE_RFQ_MODEL;
   if (model !== undefined && !/^[a-z0-9][a-z0-9.\-]{2,80}$/.test(model)) throw new Error("COMMERCE_RFQ_MODEL must be a model id such as claude-opus-5-5.");
+  const fallback = env.COMMERCE_RFQ_FALLBACK ?? "heuristic";
+  if (fallback !== "heuristic" && fallback !== "off") throw new Error(`COMMERCE_RFQ_FALLBACK must be "heuristic" or "off", got "${fallback}"`);
   return {
     extractor,
+    fallback,
     ...(model ? { model } : {}),
     ...(effort ? { effort: effort as NonNullable<RfqConfig["effort"]> } : {}),
     retentionDays: intSetting("COMMERCE_RFQ_RETENTION_DAYS", env.COMMERCE_RFQ_RETENTION_DAYS, 14, 1, 365),

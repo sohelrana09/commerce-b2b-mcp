@@ -30,6 +30,24 @@ export interface ClaudeExtractorOptions {
   model?: string;
   effort?: Effort;
   client?: Anthropic;
+  /** Per attempt. Default 180 s: the slowest golden-set RFQ took 45 s. */
+  timeoutMs?: number;
+  /** Retries the SDK makes on 408, 409, 429, 5xx and lost connections. Default 2, so at most 3 attempts. */
+  maxRetries?: number;
+}
+
+/**
+ * The model's answer cannot be used. "refusal" and "schema" stop the run (ADR 13); "truncated" is a reason to fall
+ * back to the rule-based intake (ADR 26), because the RFQ is fine and only too long for one pass.
+ */
+export class IntakeStop extends Error {
+  constructor(
+    readonly kind: "refusal" | "truncated" | "schema",
+    message: string,
+  ) {
+    super(message);
+    this.name = "IntakeStop";
+  }
 }
 
 export class ClaudeExtractor implements Extractor {
@@ -37,12 +55,16 @@ export class ClaudeExtractor implements Extractor {
   private readonly client: Anthropic;
   private readonly model: string;
   private readonly effort: Effort;
+  private readonly timeoutMs: number;
+  private readonly maxRetries: number;
 
   constructor(opts: ClaudeExtractorOptions = {}) {
     // Resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
     this.client = opts.client ?? new Anthropic();
     this.model = opts.model ?? "claude-opus-5-5";
     this.effort = opts.effort ?? "medium";
+    this.timeoutMs = opts.timeoutMs ?? 180_000;
+    this.maxRetries = opts.maxRetries ?? 2;
     this.name = `claude:${this.model}:${this.effort}`;
   }
 
@@ -65,16 +87,16 @@ export class ClaudeExtractor implements Extractor {
       system: [{ type: "text", text: EXTRACTION_SYSTEM, cache_control: { type: "ephemeral" } }],
       output_config: { effort: this.effort, format: betaZodOutputFormat(Extraction) },
       messages: [{ role: "user", content }],
-    });
+    }, { timeout: this.timeoutMs, maxRetries: this.maxRetries });
 
     if (response.stop_reason === "refusal") {
-      throw new Error(`The model declined to process "${doc.name}" (${response.stop_details?.category ?? "no category"}).`);
+      throw new IntakeStop("refusal", `The model declined to process "${doc.name}" (${response.stop_details?.category ?? "no category"}).`);
     }
     if (response.stop_reason === "max_tokens") {
-      throw new Error(`"${doc.name}" is too long to extract in one pass; split it and try again.`);
+      throw new IntakeStop("truncated", `"${doc.name}" is too long to extract in one pass; split it and try again.`);
     }
     const extraction = response.parsed_output;
-    if (!extraction) throw new Error(`The model's output for "${doc.name}" did not match the extraction schema.`);
+    if (!extraction) throw new IntakeStop("schema", `The model's output for "${doc.name}" did not match the extraction schema.`);
 
     return {
       extraction,

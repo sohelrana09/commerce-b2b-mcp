@@ -40,7 +40,26 @@ export type Extraction = z.infer<typeof Extraction>;
 
 export interface Extractor {
   readonly name: string;
-  extract(doc: RfqDocument): Promise<{ extraction: Extraction; usage?: ExtractionUsage }>;
+  extract(doc: RfqDocument): Promise<ExtractorResult>;
+}
+
+export interface ExtractorResult {
+  extraction: Extraction;
+  usage?: ExtractionUsage;
+  /** Set when the intake that was asked for failed and another one read the RFQ (ADR 26). */
+  degraded?: Degraded;
+  /** The intake that actually read the RFQ, when it is not the one asked for. */
+  extractor?: string;
+}
+
+/** Why a run fell back from Claude intake to the rule-based intake (ADR 26). */
+export interface Degraded {
+  degraded: true;
+  reason: "timeout" | "unavailable" | "truncated";
+  /** The intake that failed, e.g. "claude:claude-opus-5-5:medium". */
+  primary: string;
+  /** What the rep is told at the top of the review. */
+  message: string;
 }
 
 export interface ExtractionUsage {

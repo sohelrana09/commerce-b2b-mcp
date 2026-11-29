@@ -18,6 +18,8 @@ export interface AuditEntry {
   client_id?: string;
   /** Store requests made by this call: count, total time, failures. */
   upstream?: { calls: number; ms: number; errors: number };
+  /** RFQ intake fell back to the rule-based reader in this call (ADR 26). */
+  degraded?: { reason: string; primary: string; fallback: string };
 }
 
 export interface AuditSink {

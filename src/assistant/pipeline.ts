@@ -1,7 +1,7 @@
 import { mapLimit } from "../concurrency.js";
 import { ToolError, type ToolErrorCode } from "../errors.js";
 import type { CommerceTools } from "./commerce.js";
-import type { ExtractedLine, Extraction, ExtractionUsage, Extractor, RfqDocument } from "./extract/schema.js";
+import type { Degraded, ExtractedLine, Extraction, ExtractionUsage, Extractor, RfqDocument } from "./extract/schema.js";
 
 /**
  * RFQ -> reviewed, priced lines -> (human approves) -> draft negotiable quote.
@@ -82,6 +82,8 @@ export interface QuoteReview {
   extractor: string;
   extraction: Extraction;
   usage?: ExtractionUsage;
+  /** Set when the intake asked for failed and the rule-based intake read the RFQ instead (ADR 26). */
+  degraded?: Degraded;
   lines: LineReview[];
   totals: { ready_lines: number; review_lines: number; ready_subtotal: number; currency: string | null };
 }
@@ -309,15 +311,16 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction):
 }
 
 export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: CommerceTools): Promise<QuoteReview> {
-  const { extraction, usage } = await extractor.extract(doc);
+  const { extraction, usage, degraded, extractor: used } = await extractor.extract(doc);
   const lines = await reviewLines(tools, extraction);
   const ready = lines.filter((l) => l.status === "ready");
   const subtotal = Math.round(ready.reduce((s, l) => s + (l.price?.line_total ?? 0), 0) * 100) / 100;
   return {
     document: doc.name,
-    extractor: extractor.name,
+    extractor: used ?? extractor.name,
     extraction,
     ...(usage ? { usage } : {}),
+    ...(degraded ? { degraded } : {}),
     lines,
     totals: {
       ready_lines: ready.length,

@@ -116,6 +116,7 @@ export function defineTool<Shape extends z.ZodRawShape>(server: McpServer, deps:
         ...(extra?.sessionId ? { session_id: extra.sessionId } : {}),
         ...(extra?.authInfo ? { client_id: extra.authInfo.clientId } : {}),
         upstream: trace.upstream,
+        ...(trace.degraded ? { degraded: trace.degraded } : {}),
       });
       // The trace id lets a user or support quote one call; it carries no data.
       return { ...result, _meta: { trace_id: trace.trace_id } };
