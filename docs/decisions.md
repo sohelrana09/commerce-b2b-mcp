@@ -30,6 +30,7 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 | 24 | [A review page for reps, beside the MCP endpoint](#24-a-review-page-for-reps-beside-the-mcp-endpoint) | Delivery, security |
 | 25 | [RFQs from an IMAP inbox, reviewed but never drafted](#25-rfqs-from-an-imap-inbox-reviewed-but-never-drafted) | Intake, safety |
 | 26 | [Fall back to the rule-based intake when Claude is down, and say so](#26-fall-back-to-the-rule-based-intake-when-claude-is-down-and-say-so) | Resilience, safety |
+| 27 | [Check Claude's reading of each line against the rules](#27-check-claudes-reading-of-each-line-against-the-rules) | Safety, intake |
 
 ---
 
@@ -143,7 +144,7 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 
 ### 14. A line is ready only on an exact, unique, stocked, priced match
 
-**Decision.** Thread and length must match exactly. A line is ready only with a unique best match on every stated attribute, a confirmed quantity, stock and a store price. Fifteen flag codes explain everything else (stainless grade not stated, no length, size not stocked, box with no pack size, implausible quantity, shortfall, non-fastener, the same part as an earlier line, and more). By default only ready lines go into the draft.
+**Decision.** Thread and length must match exactly. A line is ready only with a unique best match on every stated attribute, a confirmed quantity, stock and a store price. Sixteen flag codes explain everything else (stainless grade not stated, no length, size not stocked, box with no pack size, implausible quantity, shortfall, non-fastener, the same part as an earlier line, a line the rules read differently from intake, and more). By default only ready lines go into the draft.
 
 **Rejected.** A confidence threshold on a single score. It hides why a line is uncertain, and an 0.9 score can still be the wrong thread.
 
@@ -288,3 +289,13 @@ Everything else still stops the run: a refusal and output that does not fit the 
 **Rejected.** Retrying until Claude answers (a rep waits minutes for nothing during an outage). A second model as the fallback (another paid call, more variance, and the same provider outage may hit it). Marking every line of a degraded run for review (the rule-based intake already sends every line it cannot read cleanly to review, and the gate holds for it on both sets; flagging the rest as well would hide which lines need a decision). Falling back silently (the rep would trust a review that missed lines and injected text).
 
 **Consequences.** During an outage, reps get a review with fewer lines found instead of an error. The safety gate is measured for the rule-based intake on both sets, and a test runs both sets through each injected failure and checks that no wrong line is marked ready. Injected instructions are not reported on a degraded run, so the warning tells the rep to compare with the original. A truncated answer has already been paid for; its cost is not added to the run's usage. Degraded runs are not yet counted anywhere except the audit log: a rate of degraded runs per day is the number to watch (see the system card).
+
+### 27. Check Claude's reading of each line against the rules
+
+**Context.** The matcher trusts the fields intake returns (decision 14). The 2026-11-29 sweep showed what that costs: at every setting on the golden set, Claude intake misread some lines with confidence, and the misread value matched a real part exactly, so the line was marked ready. The misreads were plain ones: "304" read as A4, "csk socket screw" as a socket cap, "M8\*16" as M6, "2 boxes of 100" as 20 boxes, and "a few … say 50?" as a firm 50. One model also wrote the misread size into `raw_text`, its copy of the customer's words.
+
+**Decision.** After intake, every line is read a second time by the rule-based parser, from the line's own `raw_text`. When both readings name a value for the same field (thread, length, material, head, part type, grade, finish, an explicit quantity) and the values differ, or the text is tentative ("say", "about", a question mark) and intake read it as firm, the line gets the `intake_disagrees` flag and goes to review. First, `raw_text` must appear in the RFQ, compared on letters and digits only; if it does not, the line goes to review without a second reading. The check runs for both intakes; on the rule-based intake's own lines it never fires. The intake prompt now also says a hedged count is tentative, and its pack example no longer reads as a product of two numbers ("20 boxes of 100").
+
+**Rejected.** A second model call to check the first (more cost and latency, and the same kind of misread). Taking the rules' value instead of Claude's (the rules find fewer lines and miss whole formats; the check only asks a person). Comparing a quantity the rules guessed from the last number on the line, which is often a length or a grade.
+
+**Consequences.** A confident misread of a field the rules can read now reaches a rep, not a draft. Fields the rules cannot read (standard numbers such as ISO 4017, `L40`, material numbers such as 1.4401) get no second opinion, so a misread there is still not caught by this check. A PDF has no text to compare `raw_text` with. More lines go to review; the effect on the Claude settings is not yet measured: `npm run eval -- --sweep claude-opus-5-5:low,claude-opus-5-5:medium,claude-sonnet-5-5:medium,claude-haiku-5-5:medium --set all` (paid, about $2.70).

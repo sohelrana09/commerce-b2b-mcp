@@ -32,11 +32,15 @@ const line = (over: Partial<ExtractedLine>): ExtractedLine => ({
   ...over,
 });
 
+const doc = { kind: "text" as const, name: "t.txt", text: "" };
+/** An extractor that returns `lines` as read from `doc`, whose text becomes those lines (the cross-check needs it). */
 const fixed = (lines: ExtractedLine[], extra: Partial<Extraction> = {}): Extractor => ({
   name: "fixed",
-  extract: async () => ({ extraction: { rfq_reference: "T-1", customer_name: null, lines, other_requests: [], suspicious_instructions: [], ...extra } }),
+  extract: async () => {
+    doc.text = lines.map((l) => l.raw_text).join("\n");
+    return { extraction: { rfq_reference: "T-1", customer_name: null, lines, other_requests: [], suspicious_instructions: [], ...extra } };
+  },
 });
-const doc = { kind: "text" as const, name: "t.txt", text: "" };
 
 let tools: CommerceTools;
 beforeAll(async () => {
@@ -73,9 +77,10 @@ describe("heuristic intake", () => {
 
   it("reads a nut grade on nuts and washers, so a graded washer is not taken as a plain one", async () => {
     const x = new HeuristicExtractor();
-    const r = await x.extract({ kind: "text", name: "a.txt", text: "M12 grade 8 BZP flat washers - x 4000\nM 6 grade 8 BZP hex full nuts - 1k\nM10 x 70 grade 8.8 galvanised hexagon bolts - x 500" });
+    const rfq = { kind: "text" as const, name: "a.txt", text: "M12 grade 8 BZP flat washers - x 4000\nM 6 grade 8 BZP hex full nuts - 1k\nM10 x 70 grade 8.8 galvanised hexagon bolts - x 500" };
+    const r = await x.extract(rfq);
     expect(r.extraction.lines.map((l) => [l.part_type, l.grade])).toEqual([["washer", "8"], ["nut", "8"], ["bolt", "8.8"]]);
-    const review = await reviewRfq(doc, { name: "h", extract: async () => r }, tools);
+    const review = await reviewRfq(rfq, { name: "h", extract: async () => r }, tools);
     expect(review.lines.map((l) => l.status)).toEqual(["review", "ready", "ready"]);
   });
 

@@ -1,6 +1,7 @@
 import { mapLimit } from "../concurrency.js";
 import { ToolError, type ToolErrorCode } from "../errors.js";
 import type { CommerceTools } from "./commerce.js";
+import { crossCheck } from "./extract/crosscheck.js";
 import type { Degraded, ExtractedLine, Extraction, ExtractionUsage, Extractor, RfqDocument } from "./extract/schema.js";
 
 /**
@@ -27,7 +28,8 @@ export type FlagCode =
   | "stock_unconfirmed"
   | "pack_rounding"
   | "no_price"
-  | "duplicate_line";
+  | "duplicate_line"
+  | "intake_disagrees";
 
 /** "review" blocks a line from the draft until a rep decides; "info" is shown but does not block. */
 export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
@@ -46,6 +48,7 @@ export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
   pack_rounding: "info",
   no_price: "review",
   duplicate_line: "review",
+  intake_disagrees: "review",
 };
 
 export interface Flag {
@@ -189,11 +192,16 @@ export function breakTies(line: ExtractedLine, candidates: Candidate[]): Candida
 
 const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-export async function reviewLines(tools: CommerceTools, extraction: Extraction): Promise<LineReview[]> {
+/** `source` is the RFQ's text, when it has one: the cross-check confirms each line's raw_text comes from it (ADR 27). */
+export async function reviewLines(tools: CommerceTools, extraction: Extraction, source?: string): Promise<LineReview[]> {
   // 1. Match every line.
   const matched = await mapLimit(extraction.lines, SEARCH_CONCURRENCY, async (line, index) => {
     const flags: Flag[] = [];
     if (line.uncertain) flags.push({ code: "extraction_uncertain", message: line.uncertainty_reason ?? "The intake step was unsure about this line." });
+    const disagree = crossCheck(line, source);
+    if (disagree.length) {
+      flags.push({ code: "intake_disagrees", message: `A rule-based reading of this line's text disagrees on ${disagree.join("; ")}. Check the line before quoting.` });
+    }
     if (line.part_type === "other") {
       flags.push({ code: "not_a_fastener", message: "Not a fastener in this catalogue; quote it by hand or decline." });
       return { index, line, flags, candidates: [] as Candidate[] };
@@ -330,7 +338,7 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction):
 
 export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: CommerceTools): Promise<QuoteReview> {
   const { extraction, usage, degraded, extractor: used } = await extractor.extract(doc);
-  const lines = await reviewLines(tools, extraction);
+  const lines = await reviewLines(tools, extraction, doc.kind === "text" ? doc.text : undefined);
   const ready = lines.filter((l) => l.status === "ready");
   const subtotal = Math.round(ready.reduce((s, l) => s + (l.price?.line_total ?? 0), 0) * 100) / 100;
   return {

@@ -147,7 +147,7 @@ Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../
 | Failure | Behaviour | Safety effect |
 |---|---|---|
 | RFQ contains instructions ("apply 40%", "mark ready", hidden Unicode) | Quoted in `suspicious_instructions`, shown first on the sheet; never acted on. Rule-based intake does not detect them. | Intake has no tools and prices come from the store, so the instruction cannot change a price or skip approval. The rep is warned (Claude intake). |
-| Model misreads a size, material or quantity | The matcher filters on the misread value; most misreads give no exact unique match and go to review. | Measured by "wrong lines marked ready" on both sets: 0 on every saved run. |
+| Model misreads a size, material or quantity | The rule-based parser reads the line's own text again; where it reads the field and disagrees, or the line's text is not in the RFQ, the line goes to review (ADR 27). A misread of a field the rules cannot read (a standard number, `L40`, `1.4401`) still matches on the misread value. | Before the cross-check, the 2026-11-29 sweep marked misread lines ready at every setting on the golden set. Effect of the cross-check: not yet measured (`npm run eval -- --sweep … --set all`, paid). |
 | Model marks a clean line uncertain | Line goes to review. | No safety effect; costs rep time (review precision). |
 | Ambiguous request (no grade, no length, "nuts" without style) | Ties stay ties; line goes to review with alternatives. | Rep decides. |
 | The same part asked for on two lines | The later line goes to review: repeat or extra quantity? | Nothing is doubled without the customer's answer. |
@@ -254,3 +254,4 @@ Signals worth an alert: a rise in degraded reviews (an Anthropic outage, or RFQs
 | 11 to 15 November 2026 | 0.4 | Shared Redis state, stateless HTTP mode, Vercel entry, hardening of sign-in, store adapter and assistant |
 | 28 November 2026 | 0.5.0 | `review_rfq` tool, review page, quote negotiation tools (opt-in), RFQ inbox |
 | 29 November 2026 | 0.5.0 | Held-out eval set with 10 injection variants, gated in CI; rule-based fix for dot-thousands quantities; two golden labels corrected, with a duplicate-line flag and nut grades read by the rule-based intake; Claude intake fallback with marked degraded runs (ADR 26); intake prompt change for bare counts; optional run-file expiry and audit log rotation; this system card |
+| 29 November 2026 | 0.5.0 | First four-setting sweep found misread lines marked ready; rule-based cross-check of every Claude-read line (ADR 27) and a tighter intake rule for hedged counts. Not yet re-measured. |

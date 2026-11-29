@@ -7,7 +7,7 @@ import type { ExtractedLine, Extraction, Extractor, RfqDocument } from "./schema
  * It reads one item per text line, or the rows of a CSV.
  */
 const FASTENER = /\b(m\s?\d+(\.\d+)?(\s*[x*×]\s*\d+(\.\d+)?(mm)?)?|bolts?|screws?|setscrews?|nuts?|nyloc|washers?|studding|threaded rod|all[- ]thread|shcs|csk)\b/i;
-const TENTATIVE = /\?|\b(about|approx|approximately|around|roughly|say|circa|maybe|tbc)\b/i;
+export const TENTATIVE = /\?|\b(about|approx|approximately|around|roughly|say|circa|maybe|tbc)\b/i;
 const NUMBER = (s: string) => Number(s.replace(/,/g, ""));
 /**
  * "1.000" or "12.500": a dot before exactly three digits is a decimal point in English and a thousands separator in
@@ -21,9 +21,10 @@ const DOT_THOUSANDS = /(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.])/;
  */
 const NUT_GRADE = /\b(?:grade|gr|class|cl|fkl|pc)\.?\s*(5|6|8|10|12)(?![.\d])/i;
 
-type Quantity = Pick<ExtractedLine, "quantity" | "unit" | "units_per_pack"> & { unclear?: string };
+/** `guessed`: no quantity pattern matched and the last number on the line was taken, so it may be a size or a grade. */
+type Quantity = Pick<ExtractedLine, "quantity" | "unit" | "units_per_pack"> & { unclear?: string; guessed?: boolean };
 
-function quantityOf(text: string): Quantity | null {
+export function quantityOf(text: string): Quantity | null {
   // Remove the size so "M8 x 30" is not read as a quantity.
   const t = text
     .toLowerCase()
@@ -50,7 +51,7 @@ function readQuantity(t: string): Quantity | null {
   if (m) return { quantity: NUMBER(m[1]!), unit: "each", units_per_pack: null };
   const nums = [...t.matchAll(/\b(\d[\d,]*)\b/g)].map((x) => NUMBER(x[1]!)).filter((n) => n > 0);
   const last = nums.at(-1);
-  return last ? { quantity: last, unit: "each", units_per_pack: null } : null;
+  return last ? { quantity: last, unit: "each", units_per_pack: null, guessed: true } : null;
 }
 
 function unitWord(w: string): ExtractedLine["unit"] {
@@ -99,7 +100,7 @@ export class HeuristicExtractor implements Extractor {
       const body = ref ? row.slice(ref[0].length) : row;
       const found = quantityOf(body);
       if (!found) continue;
-      const { unclear, ...q } = found;
+      const { unclear, guessed: _guessed, ...q } = found;
       const p = parseFastenerText(body);
       if (!p.grade && (p.part_type === "nut" || p.part_type === "washer")) {
         const g = body.match(NUT_GRADE);

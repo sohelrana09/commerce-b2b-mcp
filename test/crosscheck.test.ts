@@ -1,0 +1,93 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CommerceTools } from "../src/assistant/commerce.js";
+import { inProcessTools } from "../src/assistant/eval/run.js";
+import { EXTRACTION_SYSTEM } from "../src/assistant/extract/claude.js";
+import { crossCheck } from "../src/assistant/extract/crosscheck.js";
+import { HeuristicExtractor } from "../src/assistant/extract/heuristic.js";
+import type { ExtractedLine } from "../src/assistant/extract/schema.js";
+import { reviewRfq } from "../src/assistant/pipeline.js";
+
+/** A line as Claude intake might return it: the fields below are what it read from `raw_text`. */
+const read = (raw_text: string, over: Partial<ExtractedLine>): ExtractedLine => ({
+  line_ref: null,
+  raw_text,
+  description: raw_text,
+  part_type: null,
+  head: null,
+  thread: null,
+  length_mm: null,
+  material: null,
+  grade: null,
+  finish: null,
+  quantity: 100,
+  unit: "each",
+  units_per_pack: null,
+  uncertain: false,
+  uncertainty_reason: null,
+  ...over,
+});
+
+let tools: CommerceTools;
+beforeAll(async () => {
+  tools = await inProcessTools();
+});
+afterAll(async () => {
+  await tools.close();
+});
+
+describe("rule-based cross-check of intake (ADR 27)", () => {
+  // Each misreading below was made by a Claude setting in the 2026-11-29 sweep and marked ready before this check.
+  it.each([
+    ["304 read as A4", read("750 off M20x150 304 stainless hexagon bolts", { thread: "M20", length_mm: 150, material: "stainless_a4", quantity: 750 }), /material \(rules: stainless_a2, intake: stainless_a4\)/],
+    ["csk read as socket cap", read("M8 x 25 304 stainless csk socket screw", { thread: "M8", length_mm: 25, head: "socket_cap", material: "stainless_a2" }), /head \(rules: countersunk, intake: socket_cap\)/],
+    ["M8 read as M6", read("qty 5000 M8*16 A2 s/s socket head cap screw", { thread: "M6", length_mm: 16, quantity: 5000 }), /thread \(rules: M8, intake: M6\)/],
+    ["2 boxes of 100 read as 20 boxes", read("M5*16 socket cap screw 304 stainless - 2 boxes of 100", { thread: "M5", length_mm: 16, quantity: 20, unit: "box", units_per_pack: 100 }), /quantity \(rules: 200 each, intake: 2000 each\)/],
+    ["a hedged count read as firm", read("a few M20 x 100 HDG hex bolts, say 50?", { thread: "M20", length_mm: 100, quantity: 50 }), /tentative/],
+  ])("catches %s", (_what, line, why) => {
+    expect(crossCheck(line).join("; ")).toMatch(why);
+  });
+
+  it("stays quiet when the readings agree, when the rules cannot read a field, and on bolt versus screw", () => {
+    expect(crossCheck(read("M8x30 A4 hex setscrew - 2,000 off", { thread: "M8", length_mm: 30, head: "hex", part_type: "screw", material: "stainless_a4", quantity: 2000 }))).toEqual([]);
+    // "L40" and "1.4401" are beyond the rules, so intake's length and material are not contradicted.
+    expect(crossCheck(read("ISO 4017 M8 L40, 1.4401 - 800 nr", { thread: "M8", length_mm: 40, material: "stainless_a4", part_type: "bolt", quantity: 800 }))).toEqual([]);
+    expect(crossCheck(read("M10 x 50 hex bolt 8.8", { thread: "M10", length_mm: 50, part_type: "screw", head: "hex", grade: "8.8", material: "steel" }))).toEqual([]);
+  });
+
+  it("does not take a guessed or dotted quantity as a second opinion", () => {
+    // The rules would take "30" (the length after "by") or "8" (the grade) as the quantity.
+    expect(crossCheck(read("2 thousand M8 by 30 A4 hex setscrews", { thread: "M8", material: "stainless_a4", quantity: 2000 }))).toEqual([]);
+    expect(crossCheck(read("M12 grade 8 BZP hexagon nut", { thread: "M12", head: "hex", part_type: "nut", grade: "8", finish: "zinc", quantity: 1000 }))).toEqual([]);
+    expect(crossCheck(read("9  Zylinderschraube DIN 912 M8 x 30, 12.9   1.000   Stk.", { thread: "M8", length_mm: 30, grade: "12.9", material: "steel", quantity: 1000 }))).toEqual([]);
+  });
+
+  it("refuses intake's copy of a line when the RFQ does not contain it", () => {
+    const source = "Please quote:\nqty 5000 M8*16 A2 s/s socket head cap screw\n";
+    const rewritten = read("qty 5000 M6*16 A2 s/s socket head cap screw", { thread: "M6", length_mm: 16, quantity: 5000 });
+    expect(crossCheck(rewritten, source)[0]).toMatch(/does not appear in the RFQ/);
+    // Spacing, punctuation, CSV quoting and invisible characters do not count.
+    expect(crossCheck(read('3. flat washer M16 316 - 2,000 off', { quantity: 2000 }), '3,"flat washer M16 316","2,000​ off"')).toEqual([]);
+  });
+
+  it("sends a misread line to review instead of marking it ready", async () => {
+    const doc = { kind: "text" as const, name: "a.txt", text: "1. M8x30 A2 hex setscrew - 200 off" };
+    const misread = read("1. M8x30 A2 hex setscrew - 200 off", { line_ref: "1", thread: "M8", length_mm: 30, head: "hex", part_type: "screw", material: "stainless_a4", quantity: 200 });
+    const r = await reviewRfq(doc, { name: "claude:test", extract: async () => ({ extraction: { rfq_reference: null, customer_name: null, lines: [misread], other_requests: [], suspicious_instructions: [] } }) }, tools);
+    expect(r.lines[0]!.match?.sku).toBe("HF-HSS-M8-30-A4");
+    expect(r.lines[0]!.status).toBe("review");
+    expect(r.lines[0]!.flags.find((f) => f.code === "intake_disagrees")?.message).toMatch(/material \(rules: stainless_a2, intake: stainless_a4\)/);
+  });
+
+  it("never fires on the rule-based intake's own lines", async () => {
+    const doc = { kind: "text" as const, name: "a.txt", text: "1. M8x30 A4 hex setscrew - 2,000 off\n2. M10 nuts BZP - 5 boxes of 100\n3. M20 x 100 HDG hex bolts, say 50?" };
+    const { extraction } = await new HeuristicExtractor().extract(doc);
+    for (const l of extraction.lines) expect(crossCheck(l, doc.text)).toEqual([]);
+  });
+});
+
+describe("intake prompt", () => {
+  it("tells the model a hedged count is tentative, and gives no pack example whose product could be misread", () => {
+    expect(EXTRACTION_SYSTEM).toMatch(/A hedged count is different: .*"say 50".*set uncertain true/);
+    expect(EXTRACTION_SYSTEM).not.toMatch(/20 boxes of 100/);
+  });
+});
