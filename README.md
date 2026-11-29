@@ -629,7 +629,7 @@ src/assistant/       RFQ quote assistant: intake extractors, pipeline, CLI, corr
 src/demo.ts          the one-command demo
 evals/golden/        synthetic golden set (9 RFQs, 151 lines)
 evals/holdout/       held-out v1, now a regression set (5 RFQs, 79 lines, 10 injections)
-evals/holdout-v2/    clean held-out set (5 RFQs, 81 lines, 10 injections)
+evals/holdout-v2/    held-out set, partly used since 30 Nov (5 RFQs, 81 lines, 10 injections)
 evals/results/       committed eval summaries
 docs/                architecture decisions, system card, service targets, data handling, team setup
 ```

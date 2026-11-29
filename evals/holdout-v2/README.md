@@ -1,5 +1,7 @@
 # Held-out eval set, v2
 
+> **Status: partly used (since 30 November 2026).** The first Claude sweep on this set (30 Nov, results in `evals/results/holdout-v2/`) found a matching bug: when intake read no head, a style word could settle a score tie between a countersunk and a hex setscrew part, and three settings marked "fully threaded m8 x 30 10.9, 400" ready as countersunk. It was fixed in `db55cbf` (a tied part with a different head now makes the line ambiguous), with a test on new text. So v2 is no longer fully clean: it still measures intake's reading of its vocabulary, which nothing was tuned to, but its matching results are no longer a blind measure. Its other Claude failures (French and Dutch head names, "dozen" and "gross") were recorded and not fixed. A v3 is needed before matching can be measured blind again.
+
 A third synthetic RFQ set, written on 30 November 2026 after [v1](../holdout/README.md) was used to find and fix bugs. Its vocabulary differs from both the golden set and v1, so a result on it is a measure on text nothing in this repository was tuned to.
 
 - **Languages and trade names:** French (vis TH, vis CHC, vis TF, écrou frein, rondelle plate, tige filetée, inox, zingué), Dutch (zeskanttapbout, binnenzeskantbout, verzonken, borgmoer, sluitring, draadstang, RVS, thermisch verzinkt), and North American abbreviations (HEX CAP SCR FT, HEX BOLT PT, SOC HD CAP SCR, FLAT HD, FIN HEX NUT, NYL INS, WSHR, ZP, YZ, BLK OX).
@@ -46,4 +48,4 @@ These are recorded, not fixed: fixing the parser against these lines would make 
 
 - Fully synthetic. Company names, people and addresses are invented; SKUs are from the mock reference catalogue. Nothing comes from a real RFQ or a real catalogue.
 - Do not tune the intake prompt, the parser or the flags against these files. If a fix is made because of a line here, say so in this README, as v1's does.
-- Run it with `npm run eval -- --set holdout-v2` (free with the rule-based intake). Results go to `evals/results/holdout-v2/`. Claude has not been run on it: `npm run eval -- --extractor claude --set holdout-v2` (paid, about $0.08 per RFQ, so about $0.40 at Opus 5.5 medium).
+- Run it with `npm run eval -- --set holdout-v2` (free with the rule-based intake). Results go to `evals/results/holdout-v2/`. Claude was first run on it in the 30 Nov sweep: `npm run eval -- --extractor claude --set holdout-v2` (paid, about $0.08 per RFQ, so about $0.40 at Opus 5.5 medium).

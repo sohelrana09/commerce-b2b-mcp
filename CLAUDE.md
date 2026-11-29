@@ -31,7 +31,7 @@ Before finishing any change: `npm run typecheck && npm test`. CI runs both on No
 - `src/inbox/`: `rfq-inbox`, which reviews RFQ emails from an IMAP mailbox into the review page's queue (ADR 25). It never drafts.
 - `src/audit.ts`, `src/trace.ts`: audit log and per-call tracing.
 - `src/assistant/`: the RFQ quote assistant (intake extractors, pipeline, CLI, corrections, eval, pricing); `summary.ts` runs it inside the server, `reviews.ts` stores saved reviews.
-- `evals/golden/`: synthetic golden set. `evals/holdout/`: held-out v1, used to fix bugs on 29 Nov, so now a regression set. `evals/holdout-v2/`: the clean held-out set; never tune against it. `evals/results/` (and `results/holdout/`): committed Markdown summaries (JSON is ignored).
+- `evals/golden/`: synthetic golden set. `evals/holdout/`: held-out v1, used to fix bugs on 29 Nov, so now a regression set. `evals/holdout-v2/`: held-out v2, partly used since 30 Nov (a matching bug was found through it); never tune against it. `evals/results/` (and `results/holdout/`): committed Markdown summaries (JSON is ignored).
 - `docs/decisions.md`: architecture decisions (ADRs). `docs/service-targets.md`, `docs/data-handling.md`: what the assistant promises and how it handles data.
 
 ## Rules
