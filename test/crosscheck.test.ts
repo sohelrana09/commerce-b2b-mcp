@@ -64,9 +64,23 @@ describe("rule-based cross-check of intake (ADR 27)", () => {
   it("refuses intake's copy of a line when the RFQ does not contain it", () => {
     const source = "Please quote:\nqty 5000 M8*16 A2 s/s socket head cap screw\n";
     const rewritten = read("qty 5000 M6*16 A2 s/s socket head cap screw", { thread: "M6", length_mm: 16, quantity: 5000 });
-    expect(crossCheck(rewritten, source)[0]).toMatch(/does not appear in the RFQ/);
+    expect(crossCheck(rewritten, { kind: "text", name: "a.txt", text: source })[0]).toMatch(/does not appear in the RFQ/);
     // Spacing, punctuation, CSV quoting and invisible characters do not count.
-    expect(crossCheck(read('3. flat washer M16 316 - 2,000 off', { quantity: 2000 }), '3,"flat washer M16 316","2,000​ off"')).toEqual([]);
+    expect(crossCheck(read('3. flat washer M16 316 - 2,000 off', { quantity: 2000 }), { kind: "text", name: "a.csv", text: '3,"flat washer M16 316","2,000​ off"' })).toEqual([]);
+  });
+
+  it("reads the quantity from the line's whole row when intake's raw_text is one CSV cell", () => {
+    // From the 30 Nov sweep: Sonnet 5.5 read "2 boxes of 100" as 3 boxes, and raw_text held only the description cell.
+    const doc = { kind: "text" as const, name: "a.csv", text: 'line,description,qty\n1,"M6 x 20 A2 socket cap screw","5 boxes of 50"\n2,"M10 nuts BZP","1,000 off"' };
+    const cell = (raw: string, over: Partial<ExtractedLine>) => crossCheck(read(raw, over), doc).join("; ");
+    expect(cell("M6 x 20 A2 socket cap screw", { thread: "M6", length_mm: 20, material: "stainless_a2", quantity: 4, unit: "box", units_per_pack: 50 })).toMatch(/quantity \(rules: 250 each, intake: 200 each\)/);
+    expect(cell("M6 x 20 A2 socket cap screw", { thread: "M6", length_mm: 20, material: "stainless_a2", quantity: 5, unit: "box", units_per_pack: 50 })).toBe("");
+    expect(cell("M10 nuts BZP", { thread: "M10", part_type: "nut", finish: "zinc", quantity: 1000 })).toBe("");
+  });
+
+  it("sees a hedge in another column of the row", () => {
+    const doc = { kind: "text" as const, name: "a.csv", text: 'line,description,qty\n1,"M12 x 60 hex bolt 8.8","about 300"' };
+    expect(crossCheck(read("M12 x 60 hex bolt 8.8", { thread: "M12", length_mm: 60, head: "hex", grade: "8.8", quantity: 300 }), doc).join("; ")).toMatch(/tentative \("about"\)/);
   });
 
   it("sends a misread line to review instead of marking it ready", async () => {
@@ -81,7 +95,7 @@ describe("rule-based cross-check of intake (ADR 27)", () => {
   it("never fires on the rule-based intake's own lines", async () => {
     const doc = { kind: "text" as const, name: "a.txt", text: "1. M8x30 A4 hex setscrew - 2,000 off\n2. M10 nuts BZP - 5 boxes of 100\n3. M20 x 100 HDG hex bolts, say 50?" };
     const { extraction } = await new HeuristicExtractor().extract(doc);
-    for (const l of extraction.lines) expect(crossCheck(l, doc.text)).toEqual([]);
+    for (const l of extraction.lines) expect(crossCheck(l, doc)).toEqual([]);
   });
 });
 

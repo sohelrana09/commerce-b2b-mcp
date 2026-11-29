@@ -203,13 +203,13 @@ export function namedStandards(text: string): string[] {
 
 const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-/** `source` is the RFQ's text, when it has one: the cross-check confirms each line's raw_text comes from it (ADR 27). */
-export async function reviewLines(tools: CommerceTools, extraction: Extraction, source?: string): Promise<LineReview[]> {
+/** `doc` is the RFQ itself: the cross-check confirms each line's raw_text comes from it and reads its row (ADR 27). */
+export async function reviewLines(tools: CommerceTools, extraction: Extraction, doc?: RfqDocument): Promise<LineReview[]> {
   // 1. Match every line.
   const matched = await mapLimit(extraction.lines, SEARCH_CONCURRENCY, async (line, index) => {
     const flags: Flag[] = [];
     if (line.uncertain) flags.push({ code: "extraction_uncertain", message: line.uncertainty_reason ?? "The intake step was unsure about this line." });
-    const disagree = crossCheck(line, source);
+    const disagree = crossCheck(line, doc);
     if (disagree.length) {
       flags.push({ code: "intake_disagrees", message: `A rule-based reading of this line's text disagrees on ${disagree.join("; ")}. Check the line before quoting.` });
     }
@@ -362,7 +362,7 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
 
 export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: CommerceTools): Promise<QuoteReview> {
   const { extraction, usage, degraded, extractor: used } = await extractor.extract(doc);
-  const lines = await reviewLines(tools, extraction, doc.kind === "text" ? doc.text : undefined);
+  const lines = await reviewLines(tools, extraction, doc);
   const ready = lines.filter((l) => l.status === "ready");
   const subtotal = Math.round(ready.reduce((s, l) => s + (l.price?.line_total ?? 0), 0) * 100) / 100;
   return {

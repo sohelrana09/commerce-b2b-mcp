@@ -1,6 +1,6 @@
 import { parseFastenerText } from "../../normalize.js";
-import { quantityOf, TENTATIVE } from "./heuristic.js";
-import type { ExtractedLine } from "./schema.js";
+import { quantityOf, splitRows, TENTATIVE } from "./heuristic.js";
+import type { ExtractedLine, RfqDocument } from "./schema.js";
 
 /**
  * A second, rule-based reading of one line's own text (ADR 27).
@@ -13,14 +13,15 @@ import type { ExtractedLine } from "./schema.js";
  * Fields the rules cannot read (ISO numbers, "L40", "1.4401") give no second opinion, so a misreading there is not
  * caught here.
  */
-export function crossCheck(line: ExtractedLine, source?: string): string[] {
+export function crossCheck(line: ExtractedLine, doc?: RfqDocument): string[] {
+  const source = doc?.kind === "text" ? doc.text : undefined;
   // The check reads intake's own copy of the line, so that copy must be the customer's words: a model that misreads
   // "M8" as "M6" can write "M6" into raw_text as well. Compared on letters and digits only, so spacing, punctuation,
   // CSV quoting and invisible characters do not count. A PDF has no text here to compare with.
   if (source !== undefined && !squash(source).includes(squash(line.raw_text))) {
     return ["the line's text, which does not appear in the RFQ as written, so intake's reading cannot be checked against it"];
   }
-  const body = line.raw_text.replace(/^\s*\d{1,3}\s*[.)\]:-]\s+/, "");
+  const body = line.raw_text.replace(REF, "");
   const p = parseFastenerText(body);
   const out: string[] = [];
   const differ = (field: string, rules: string | number | undefined | null, intake: string | number | null) => {
@@ -38,7 +39,10 @@ export function crossCheck(line: ExtractedLine, source?: string): string[] {
   differ("grade", p.grade, line.grade);
   differ("finish", p.finish, line.finish);
 
-  const q = quantityOf(body);
+  // The quantity is read from the whole row that holds the line, as the rule-based intake splits rows: in a CSV or a
+  // table, intake's raw_text is often the description cell alone, and the quantity is in another column.
+  const row = rowOf(line.raw_text, doc);
+  const q = quantityOf(row);
   // Only an explicit quantity ("2 boxes of 100", "qty 500", "2k", "100 off") is a second opinion. A dotted number
   // ("1.000") or the last number on the line taken as a guess may be read either way, so it contradicts nothing.
   if (q && !q.unclear && !q.guessed) {
@@ -46,7 +50,7 @@ export function crossCheck(line: ExtractedLine, source?: string): string[] {
     const intake = eachCount(line.quantity, line.unit, line.units_per_pack);
     if (rules !== null && intake !== null && rules !== intake) out.push(`quantity (rules: ${rules} each, intake: ${intake} each)`);
   }
-  if (TENTATIVE.test(body) && !line.uncertain) out.push(`quantity is tentative ("${body.match(TENTATIVE)![0]}") but intake read it as firm`);
+  if (TENTATIVE.test(row) && !line.uncertain) out.push(`quantity is tentative ("${row.match(TENTATIVE)![0]}") but intake read it as firm`);
   return out;
 }
 
@@ -59,3 +63,14 @@ function eachCount(quantity: number, unit: ExtractedLine["unit"], perPack: numbe
 }
 
 const squash = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+const REF = /^\s*\d{1,3}\s*[.)\]:-]\s+/;
+
+/** The first source row that contains `raw`, without its line number; `raw` itself when no single row holds it. */
+function rowOf(raw: string, doc?: RfqDocument): string {
+  const body = raw.replace(REF, "");
+  if (doc?.kind !== "text") return body;
+  const want = squash(raw);
+  const row = splitRows(doc).find((r) => squash(r).includes(want));
+  return row ? row.replace(REF, "") : body;
+}

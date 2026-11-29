@@ -77,7 +77,7 @@ function csvFields(row: string): string[] {
 }
 
 /** One candidate item per row: CSV rows become "ref. description - qty", table rows lose their pipes. */
-function splitRows(doc: Extract<RfqDocument, { kind: "text" }>): string[] {
+export function splitRows(doc: Extract<RfqDocument, { kind: "text" }>): string[] {
   const rows = doc.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (/\.csv$/i.test(doc.name)) {
     return rows.slice(1).map((r) => {
