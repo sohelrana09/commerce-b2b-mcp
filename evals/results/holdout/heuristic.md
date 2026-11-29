@@ -4,8 +4,8 @@
 |---|---|---|
 | Lines found (extraction recall) | 63/79 | 79.7% |
 | Quantity correct (of found) | 53/63 | 84.1% |
-| Top-1 match (lines with an answer) | 3/68 | 4.4% |
-| Top-3 match | 5/68 | 7.4% |
+| Top-1 match (lines with an answer) | 4/68 | 5.9% |
+| Top-3 match | 7/68 | 10.3% |
 | Needs-review caught (recall) | 14/22 | 63.6% |
 | Review flags that were needed (precision) | 14/63 | 22.2% |
 | Accepted without edits | 0/79 | 0.0% |

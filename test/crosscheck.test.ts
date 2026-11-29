@@ -42,6 +42,9 @@ describe("rule-based cross-check of intake (ADR 27)", () => {
     ["csk read as socket cap", read("M8 x 25 304 stainless csk socket screw", { thread: "M8", length_mm: 25, head: "socket_cap", material: "stainless_a2" }), /head \(rules: countersunk, intake: socket_cap\)/],
     ["M8 read as M6", read("qty 5000 M8*16 A2 s/s socket head cap screw", { thread: "M6", length_mm: 16, quantity: 5000 }), /thread \(rules: M8, intake: M6\)/],
     ["2 boxes of 100 read as 20 boxes", read("M5*16 socket cap screw 304 stainless - 2 boxes of 100", { thread: "M5", length_mm: 16, quantity: 20, unit: "box", units_per_pack: 100 }), /quantity \(rules: 200 each, intake: 2000 each\)/],
+    // From the 30 Nov re-sweep on holdout v1: Haiku 5.5 and Opus 5.5 low read the material number 1.4301 (A2) as A4.
+    ["1.4301 read as A4", read("ISO 4762 M6 L16, 1.4301 – 1500 nr", { thread: "M6", length_mm: 16, head: "socket_cap", material: "stainless_a4", quantity: 1500 }), /material \(rules: stainless_a2, intake: stainless_a4\)/],
+    ["1.4404 read as A2", read("Sechskantmutter M10, 1.4404 - 400 Stk", { thread: "M10", part_type: "nut", material: "stainless_a2", quantity: 400 }), /material \(rules: stainless_a4, intake: stainless_a2\)/],
     ["a hedged count read as firm", read("a few M20 x 100 HDG hex bolts, say 50?", { thread: "M20", length_mm: 100, quantity: 50 }), /tentative/],
   ])("catches %s", (_what, line, why) => {
     expect(crossCheck(line).join("; ")).toMatch(why);
@@ -49,9 +52,14 @@ describe("rule-based cross-check of intake (ADR 27)", () => {
 
   it("stays quiet when the readings agree, when the rules cannot read a field, and on bolt versus screw", () => {
     expect(crossCheck(read("M8x30 A4 hex setscrew - 2,000 off", { thread: "M8", length_mm: 30, head: "hex", part_type: "screw", material: "stainless_a4", quantity: 2000 }))).toEqual([]);
-    // "L40" and "1.4401" are beyond the rules, so intake's length and material are not contradicted.
+    // "L40" is beyond the rules, so intake's length is not contradicted; "1.4401" is A4, as intake read it.
     expect(crossCheck(read("ISO 4017 M8 L40, 1.4401 - 800 nr", { thread: "M8", length_mm: 40, material: "stainless_a4", part_type: "bolt", quantity: 800 }))).toEqual([]);
     expect(crossCheck(read("M10 x 50 hex bolt 8.8", { thread: "M10", length_mm: 50, part_type: "screw", head: "hex", grade: "8.8", material: "steel" }))).toEqual([]);
+  });
+
+  it("leaves material numbers it does not know to the rep, and never reads one as a quantity", () => {
+    expect(crossCheck(read("M8x30 hex setscrew 1.4571 - 200 off", { thread: "M8", length_mm: 30, head: "hex", part_type: "screw", material: "stainless_a4", quantity: 200 }))).toEqual([]);
+    expect(crossCheck(read("M8x30 hex setscrew 1.4301", { thread: "M8", length_mm: 30, head: "hex", part_type: "screw", material: "stainless_a2", quantity: 500 }))).toEqual([]);
   });
 
   it("does not take a guessed or dotted quantity as a second opinion", () => {

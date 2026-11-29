@@ -32,6 +32,7 @@ export function quantityOf(text: string): Quantity | null {
     .replace(/\bm\s?\d+(\.\d+)?\b/g, " ")
     .replace(/\b\d+(\.\d+)?\s?mm\b/g, " ")
     .replace(/\b(4\.6|8\.8|10\.9|12\.9|a[24]-[78]0|304|316|18-8)\b/g, " ")
+    .replace(/(?<![\d.])1\.4\d{3}(?![\d.])/g, " ")
     .replace(/\b(iso|din)\s?\d+\b/g, " ");
   const q = readQuantity(t);
   const dotted = t.match(DOT_THOUSANDS);
