@@ -5,7 +5,8 @@ A second synthetic RFQ set, kept apart from the golden set so a result on it is 
 > **Status: no longer a clean held-out set (since 29 November 2026).** This set (v1) was used to find and fix two problems:
 >
 > - the rule-based intake read the German quantity "1.000 Stk." as 1 (fixed in `d9b957c`);
-> - a line naming a standard ("ISO 4017") was matched to a part of another standard of the same size (fixed in `6692a90`, ADR 27).
+> - a line naming a standard ("ISO 4017") was matched to a part of another standard of the same size (fixed in `6692a90`, ADR 27);
+> - in the 30 Nov re-sweep, Claude intake read the material number 1.4301 (A2) as A4 on `rfq-h4-unicode.txt`, and the rules could not read material numbers to catch it (fixed in `745277a`, ADR 27).
 >
 > The cross-check of Claude intake (`af4f767`) was also replayed against saved runs on this set before it was committed. Results on v1 after those dates are flattered by those fixes. Read them as a second regression set, not as a measure on unseen text. The newer held-out set is [`evals/holdout-v2/`](../holdout-v2/README.md), itself partly used since 30 November.
 

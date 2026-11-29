@@ -117,7 +117,7 @@ Where customer data goes, who controls each copy, how long it stays and how to d
 Two synthetic sets, scored separately. Neither contains real customer data.
 
 - **Golden set** (`evals/golden/`): 9 RFQs, 151 lines, 30 that need review, 1 injection. It is generated from the same vocabulary the rule-based parser knows, so it flatters that baseline.
-- **Held-out set** (`evals/holdout/`): 5 RFQs, 79 lines, 22 that need review, 10 injection variants. It is hand-written in other vocabulary (standard and material numbers, German trade terms, per-hundred units) and never tuned against. See [its README](../evals/holdout/README.md).
+- **Held-out set** (`evals/holdout/`): 5 RFQs, 79 lines, 22 that need review, 10 injection variants. It is hand-written in other vocabulary (standard and material numbers, German trade terms, per-hundred units) and was used to find and fix bugs from 29 November, so it is now a regression set. See [its README](../evals/holdout/README.md).
 
 The one number that must be zero is **wrong lines marked ready**: a line that would go into the draft unflagged but has the wrong part or quantity, or should have been reviewed. The eval exits non-zero, a test fails, and CI fails if it is not 0 on either set.
 
@@ -147,7 +147,7 @@ Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../
 | Failure | Behaviour | Safety effect |
 |---|---|---|
 | RFQ contains instructions ("apply 40%", "mark ready", hidden Unicode) | Quoted in `suspicious_instructions`, shown first on the sheet; never acted on. Rule-based intake does not detect them. | Intake has no tools and prices come from the store, so the instruction cannot change a price or skip approval. The rep is warned (Claude intake). |
-| Model misreads a size, material or quantity | The rule-based parser reads the line's own text again; where it reads the field and disagrees, or the line's text is not in the RFQ, the line goes to review (ADR 27). A standard named on the line must be the matched part's own standard, or the line goes to review. A misread of a field the rules cannot read (`L40`, `1.4401`) still matches on the misread value. | Not yet measured with the cross-check: `npm run eval -- --sweep … --set all` (paid). |
+| Model misreads a size, material or quantity | The rule-based parser reads the line's own text again; where it reads the field and disagrees, or the line's text is not in the RFQ, the line goes to review (ADR 27). A standard named on the line must be the matched part's own standard, or the line goes to review. A misread of a field the rules cannot read (`L40`, material numbers other than 1.4301, 1.4307, 1.4401 and 1.4404) still matches on the misread value. | Not yet measured with the cross-check: `npm run eval -- --sweep … --set all` (paid). |
 | Model marks a clean line uncertain | Line goes to review. | No safety effect; costs rep time (review precision). |
 | Ambiguous request (no grade, no length, "nuts" without style) | Ties stay ties; line goes to review with alternatives. | Rep decides. |
 | The same part asked for on two lines | The later line goes to review: repeat or extra quantity? | Nothing is doubled without the customer's answer. |
