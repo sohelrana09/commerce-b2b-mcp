@@ -41,6 +41,11 @@ export function quantityOf(text: string): Quantity | null {
 }
 
 function readQuantity(t: string): Quantity | null {
+  // A unit-of-measure cell holding only "C" or "M" is the trade's per hundred or per thousand ("3,C" is 300 pieces),
+  // as order portals export it. Only a whole cell counts (CSV cells are joined with " - " by splitRows), so "1 m" of
+  // threaded rod in running text is not read as a thousand. On a rod line an "M" cell may be metres, so it is not read.
+  const uom = t.match(/(?:^|\s-\s)(\d[\d,]*)\s-\s(c|m)(?=\s-|\s*$)/);
+  if (uom && !(uom[2] === "m" && /rod|stud|stange/.test(t))) return { quantity: NUMBER(uom[1]!), unit: uom[2] === "c" ? "hundred" : "thousand", units_per_pack: null };
 
   let m = t.match(/(\d[\d,]*)\s*(boxes|box|packs|pack|bags|bag)\s*(of|x|@)\s*(\d[\d,]*)/);
   if (m) return { quantity: NUMBER(m[1]!), unit: unitWord(m[2]!), units_per_pack: NUMBER(m[4]!) };

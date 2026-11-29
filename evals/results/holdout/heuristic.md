@@ -3,7 +3,7 @@
 | Metric | Count | Rate |
 |---|---|---|
 | Lines found (extraction recall) | 63/79 | 79.7% |
-| Quantity correct (of found) | 53/63 | 84.1% |
+| Quantity correct (of found) | 55/63 | 87.3% |
 | Top-1 match (lines with an answer) | 4/68 | 5.9% |
 | Top-3 match | 7/68 | 10.3% |
 | Needs-review caught (recall) | 14/22 | 63.6% |
