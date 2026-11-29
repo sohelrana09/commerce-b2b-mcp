@@ -60,7 +60,7 @@ RFQs above about 30 lines should run in the background and notify the rep when r
 
 ## Watch list
 
-- **Review precision (73.7%)** is 3.7 points above its threshold. All 10 unneeded flags came from the model marking a line uncertain, mostly quantities written as "x 100" with no unit. Tightening the intake prompt on that one case is the first fix if it drops.
+- **Review precision (73.7%)** is 3.7 points above its threshold. All 10 unneeded flags came from the model marking a line uncertain, mostly quantities written as "x 100" with no unit. The intake prompt now says a bare count is never on its own a reason to mark a line uncertain. The numbers above were measured before that change; its effect is not yet measured (`npm run eval -- --extractor claude --set all`, paid).
 - **Prices** are list prices from `src/assistant/pricing.ts`. Re-check them before quoting a customer.
 
 ## Questions for the merchant

@@ -240,7 +240,7 @@ Results on the golden set:
 - **Claude reads every line** and catches every line that needs review, including the prose email and the injection paragraph.
 - **It costs precision.** All 10 extra flags are lines Claude marked uncertain itself. Most are caution a rep would skip ("x 100" with no unit, nut material not stated).
 - **Two extra flags are arguably right** and point at the golden labels instead: a CSV row that repeats an earlier line, and "grade 8" on flat washers.
-- **Next:** tighten the intake prompt on unit-less quantities, review those two labels, and measure lower effort and smaller models against the same safety number (ADR 15).
+- **Next:** the intake prompt now tells the model that a bare count ("x 100") is never on its own a reason for doubt; the results above predate that change, and its effect is not yet measured. Then review those two labels, and measure lower effort and smaller models against the same safety number (ADR 15).
 
 Each run is priced by the model that answered and checked against the [service targets](docs/service-targets.md): cost and time per RFQ, recall, review precision and the safety gate. Opus 5.5 at medium effort, at $0.078 and 39 seconds per RFQ, meets every target. The rule-based intake misses two targets: lines found and needs-review recall.
 
