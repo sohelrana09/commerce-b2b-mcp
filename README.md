@@ -13,7 +13,7 @@
 
 Built by [Sohel Rana](https://sohelrana.io), Adobe Certified Master Architect and Claude Certified Architect – Professional (CCAR-P) and Foundations.
 
-**[Demo in one command](#see-it-in-one-command)** · [Quick start](#quick-start) · [Safety model](#safety-model) · [Quote assistant](#rfq-quote-assistant) · [Architecture decisions](docs/decisions.md) · [Contributing](CONTRIBUTING.md)
+**[Demo in one command](#see-it-in-one-command)** · [Quick start](#quick-start) · [Safety model](#safety-model) · [Quote assistant](#rfq-quote-assistant) · [Architecture decisions](docs/decisions.md) · [System card](docs/SYSTEM_CARD.md) · [Contributing](CONTRIBUTING.md)
 
 With this server, an agent such as Claude can find the right part from messy RFQ text, check MSI stock and get the company's real price. It can also look up orders and reorder lists, and draft a negotiable quote for a person to approve.
 
@@ -306,7 +306,7 @@ This is the part that matters most when an agent touches a live B2B store.
 
 **Known limit of propose-then-approve.** The token proves that the confirmed call matches the previewed one. It can't prove a person saw the preview: that depends on the MCP client showing it to them. For that reason, the write tool is limited to drafts, and the server instructions tell the agent to wait for explicit approval.
 
-The reasoning behind these choices, and the alternatives rejected, is in [docs/decisions.md](docs/decisions.md). What customer data is stored where, for how long, and how to delete it is in [docs/data-handling.md](docs/data-handling.md).
+The reasoning behind these choices, and the alternatives rejected, is in [docs/decisions.md](docs/decisions.md). What customer data is stored where, for how long, and how to delete it is in [docs/data-handling.md](docs/data-handling.md). Purpose, out-of-scope uses, failure modes, the risk register, an EU AI Act and OECD assessment, and monitoring and incident response are in the [system card](docs/SYSTEM_CARD.md).
 
 ## Connect to Adobe Commerce (PaaS)
 
@@ -629,7 +629,7 @@ src/demo.ts          the one-command demo
 evals/golden/        synthetic golden set (9 RFQs, 151 lines)
 evals/holdout/       synthetic held-out set (5 RFQs, 79 lines, 10 injections)
 evals/results/       committed eval summaries
-docs/                architecture decisions, service targets, data handling, team setup
+docs/                architecture decisions, system card, service targets, data handling, team setup
 ```
 
 ## Roadmap

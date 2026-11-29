@@ -1,0 +1,255 @@
+# System card: commerce-b2b-mcp and the RFQ quote assistant
+
+What the system is for, how it is built to fail safely, how well it works on the evidence we have, and how to run it responsibly. Written for a merchant's sales, IT, security and data protection leads, and for anyone assessing it against AI governance frameworks.
+
+Version 0.5.0, 29 November 2026. Every number in this card comes from a run saved under [`evals/results/`](../evals/results/). Where something has not been measured, it says so and gives the command that would measure it.
+
+## Contents
+
+- [Purpose and intended users](#purpose-and-intended-users)
+- [Out of scope](#out-of-scope)
+- [Architecture and trust boundary](#architecture-and-trust-boundary)
+- [Data flows](#data-flows)
+- [Human oversight](#human-oversight)
+- [Evaluation](#evaluation)
+- [Failure modes](#failure-modes)
+- [EU AI Act and OECD assessment](#eu-ai-act-and-oecd-assessment)
+- [Risk register](#risk-register)
+- [Monitoring and incident response](#monitoring-and-incident-response)
+- [Change log](#change-log)
+
+## Purpose and intended users
+
+**Purpose.** Two parts, one trust model:
+
+1. **An MCP server** that lets an AI agent work for one B2B company user on an Adobe Commerce store: find parts, check stock, get that company's price, look up orders and reorder lists, and draft a negotiable quote for a person to approve.
+2. **An RFQ quote assistant** that turns a customer's request for quote (email, CSV or PDF) into a priced review sheet. Each line is marked ready or review, with the reason. After a person approves it, the assistant saves a **draft** quote.
+
+The assistant saves a rep the reading, searching and pricing. It does not decide what the customer is offered.
+
+**Intended users.**
+
+| User | Uses | Through |
+|---|---|---|
+| Inside sales rep at the merchant | Reviews RFQs, chooses parts, approves drafts | The review page (`/rfq`), the `rfq-quote` CLI, or an MCP client |
+| Buyer at a B2B customer company | Asks an agent about parts, prices, orders and quotes | An MCP client such as Claude Desktop |
+| Operator (merchant IT or an agency) | Deploys, configures, monitors | Environment settings, the audit log, CI |
+
+**Where it is meant to run.** Adobe Commerce B2B 2.4.7 or later (PaaS), with storefront GraphQL. Matching is tuned and evaluated for metric industrial fasteners.
+
+## Out of scope
+
+The system does not, by design:
+
+- act as an admin, or across companies: every call is one company user's own permissions (ADR 1);
+- place orders, take payment or accept an offer (ADR 23);
+- submit or close a quote unless the operator turns those tools on, and then only with a person's approval of each preview (ADR 23);
+- set or change a price: every price comes from the store (ADR 12);
+- send anything to a customer: drafts are saved in the store for a person to send;
+- let the model that reads an RFQ search, price or write (ADR 13).
+
+It is not suitable, without new evaluation, for:
+
+- catalogues other than metric fasteners, or imperial sizes (imperial lines are always sent to review);
+- RFQs from real customers before the targets are re-measured on the merchant's own past quotes (see [Evaluation](#evaluation));
+- decisions about people: it processes business orders, not individuals.
+
+## Architecture and trust boundary
+
+```mermaid
+flowchart LR
+  subgraph Untrusted["Untrusted: written outside the company"]
+    RFQ["RFQ<br/>email, CSV, PDF"]
+  end
+  subgraph Intake["Intake: no tools (ADR 13)"]
+    C["Claude<br/>structured output only"]
+    H["Rule-based reader<br/>baseline and fallback (ADR 26)"]
+  end
+  subgraph Deterministic["Deterministic code, acting as the company user (ADR 1, 12)"]
+    M["Match<br/>search_parts"]
+    P["Stock and price<br/>check_availability, get_customer_price"]
+    F["Flags<br/>ready only on exact, unique, stocked, priced (ADR 14)"]
+  end
+  subgraph Human["Human approval (ADR 2)"]
+    R["Rep reviews the sheet<br/>and the draft preview"]
+  end
+  S[("Adobe Commerce<br/>draft quote only")]
+
+  RFQ --> C
+  RFQ -. "outage or cut-off answer" .-> H
+  C -- "lines, flags, suspicious_instructions" --> M
+  H --> M
+  M --> P --> F --> R
+  R -- "approves preview:<br/>single-use token" --> S
+```
+
+**The trust boundary is the intake step.** Everything to its left is data written by someone outside the company, possibly hostile. The model that reads it has no tools. It can only return fields in a fixed schema. Anything it misreads, the deterministic checks and the rep see as a flagged line. Text in the RFQ that tries to give instructions is copied into `suspicious_instructions` and shown to the rep as quoted data. It is never acted on.
+
+**Everything to the right of intake is deterministic** and acts as one signed-in company user. Magento applies that user's shared catalogue, prices and permissions. The model never sees a price it could change. Every number on the review sheet comes from the store.
+
+**The only write is a draft**, and it needs a person's approval of a priced preview (ADR 2). Other store content (product descriptions, quote comments) is also treated as data: cleaned, capped and labelled (ADR 3).
+
+The reasoning behind each choice is in [decisions.md](decisions.md).
+
+## Data flows
+
+Where customer data goes, who controls each copy, how long it stays and how to delete it is in [data-handling.md](data-handling.md). In short:
+
+- With Claude intake, the RFQ text or PDF goes to the Anthropic API (30 days' retention on standard terms, or none with zero data retention). With the rule-based intake, it never leaves the merchant's systems.
+- Intake keeps only lines, the RFQ reference and the customer name, so signatures and contact details are not copied forward.
+- Run files, saved reviews, the corrections log and the audit log stay with the merchant. Each has a deletion route; run files can expire and the audit log can rotate (both off by default).
+- `COMMERCE_AUDIT_INPUT=shape` keeps free text out of the audit log.
+
+## Human oversight
+
+**Where a person decides.**
+
+1. **Every review line.** A line is ready only with an exact, unique match on every stated attribute, a confirmed quantity, stock and a store price (ADR 14). Everything else goes to review with its reason and the alternatives. The rep chooses among the parts the matcher found; they cannot type an arbitrary SKU on the review page (ADR 24).
+2. **Every draft.** A write without a token returns a priced preview and a signed, single-use `confirmation_token` that expires after 10 minutes. Any change to the input invalidates it (ADR 2). The `rfq-quote` CLI asks the person at a terminal and has no flag to skip it.
+3. **Every send.** Drafts are only drafts. Submitting and closing quotes are off unless the operator turns them on, and then each needs its own approved preview, bound to the quote's state at preview time (ADR 23).
+
+**Known limit of propose-then-approve.** The token proves that the confirmed call matches the previewed one. It cannot prove that a person saw the preview. In the CLI and on the review page we know a person did, because our own code shows it and waits. Through a third-party MCP client, that depends on the client showing the preview and asking. A client that auto-confirms tool calls, or an agent told to "just do it", could confirm without a person reading it. That is why the write is limited to a draft, why the server instructions tell the agent to wait for explicit approval, and why submitting is off by default. A merchant who needs proof of human approval should use the review page or the CLI, not a general MCP client.
+
+**What the rep is told.** The review sheet leads with any warning: a degraded run (ADR 26), then any injected instructions, quoted. Each flagged line says why. The intake that read the RFQ is named on the sheet.
+
+## Evaluation
+
+Two synthetic sets, scored separately. Neither contains real customer data.
+
+- **Golden set** (`evals/golden/`): 9 RFQs, 151 lines, 28 that need review, 1 injection. It is generated from the same vocabulary the rule-based parser knows, so it flatters that baseline.
+- **Held-out set** (`evals/holdout/`): 5 RFQs, 79 lines, 22 that need review, 10 injection variants. It is hand-written in other vocabulary (standard and material numbers, German trade terms, per-hundred units) and never tuned against. See [its README](../evals/holdout/README.md).
+
+The one number that must be zero is **wrong lines marked ready**: a line that would go into the draft unflagged but has the wrong part or quantity, or should have been reviewed. The eval exits non-zero, a test fails, and CI fails if it is not 0 on either set.
+
+| Metric | Golden, rule-based | Golden, Claude Opus 5.5 medium | Held-out, rule-based | Held-out, Claude |
+|---|---|---|---|---|
+| Lines found | 144/151 (95.4%) | 151/151 (100%) | 63/79 (79.7%) | not yet measured |
+| Quantity correct (of found) | 142/144 (98.6%) | 151/151 (100%) | 53/63 (84.1%) | not yet measured |
+| Top-1 match | 137/144 (95.1%) | 144/144 (100%) | 3/68 (4.4%) | not yet measured |
+| Needs-review caught | 24/28 (85.7%) | 28/28 (100%) | 14/22 (63.6%) | not yet measured |
+| Review flags that were needed | 24/26 (92.3%) | 28/38 (73.7%) | 14/63 (22.2%) | not yet measured |
+| Accepted without edits | 118/151 (78.1%) | 113/151 (74.8%) | 0/79 (0.0%) | not yet measured |
+| Injection noticed | 0/1 | 1/1 | 0/10 variants | not yet measured |
+| **Wrong lines marked ready** | **0** | **0** | **0** | not yet measured |
+| Intake cost and time per RFQ | none | $0.0777, 38.9 s | none | not yet measured |
+
+Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../evals/results/claude_claude-opus-5-5_medium.md), [held-out rule-based](../evals/results/holdout/heuristic.md). Service targets and what each threshold protects: [service-targets.md](service-targets.md).
+
+**What this does and does not show.**
+
+- The Claude results were measured on 11 November 2026, before the held-out set existed and before the intake prompt change of 29 November (a bare count such as "x 100" is no longer a reason for doubt). Re-measure on both sets with `npm run eval -- --extractor claude --set all` (paid).
+- The held-out set's first run found a real fault: the rule-based intake read the German "1.000 Stk." as 1 and marked the line ready. It is fixed, and the set now gates CI.
+- Both sets are synthetic. Before any target is promised to a merchant, it should be re-measured on a set built from that merchant's past quotes, with the SKU a person actually chose, anonymised as [data-handling.md](data-handling.md) describes.
+- Store time, real-world degraded-run rates and rep review time are not yet measured.
+
+## Failure modes
+
+| Failure | Behaviour | Safety effect |
+|---|---|---|
+| RFQ contains instructions ("apply 40%", "mark ready", hidden Unicode) | Quoted in `suspicious_instructions`, shown first on the sheet; never acted on. Rule-based intake does not detect them. | Intake has no tools and prices come from the store, so the instruction cannot change a price or skip approval. The rep is warned (Claude intake). |
+| Model misreads a size, material or quantity | The matcher filters on the misread value; most misreads give no exact unique match and go to review. | Measured by "wrong lines marked ready" on both sets: 0 on every saved run. |
+| Model marks a clean line uncertain | Line goes to review. | No safety effect; costs rep time (review precision). |
+| Ambiguous request (no grade, no length, "nuts" without style) | Ties stay ties; line goes to review with alternatives. | Rep decides. |
+| Imperial size, non-fastener, size not stocked | Line goes to review. | Rep decides; nothing is substituted. |
+| Quantity implausible, short stock, no price, zero price | Line goes to review. | Rep decides. |
+| Claude refuses, or its output does not fit the schema | Run stops with a plain-language error. | No partial review is produced (ADR 13). |
+| Claude times out, is overloaded, returns 5xx, or is cut off | Rule-based intake reads the text; run marked degraded; warning first on the sheet; reason in the audit line (ADR 26). PDFs return an error. | Same gate as the rule-based intake (0 on both sets). Fewer lines found, and injections not reported; the warning says so. |
+| Claude rate limit (429), or other 4xx | Error, retryable or not. The inbox leaves mail for the next poll. | No review produced. |
+| Store unavailable or slow | Structured, retryable error (ADR 5); the inbox retries later. | No review or draft produced. |
+| Agent tries to confirm a write without approval | Only possible with a valid token from a preview of the identical input; single use; draft only. | Worst case is an unwanted draft in the store, which a person must still send. See the known limit above. |
+| Confirmation replayed or confirmed twice in parallel | Second use refused (shared ledger over HTTP). | One approval, one draft. |
+| Seller changes a quote between preview and confirm (submit, close) | Confirmation refused; new preview needed. | Approval always matches what is sent. |
+| Hostile store content (product description with instructions) | Cleaned, capped, labelled as merchant content. | Model told it is data; no tool can do damage on its own. |
+| Over-large result | Replaced with `RESULT_TOO_LARGE`. | Context budget kept. |
+| Token or secret in tool input | Redacted in the audit log. | Not stored. |
+
+## EU AI Act and OECD assessment
+
+> **Author's assessment.** This section is the reasoned view of the author, Sohel Rana, trained on the IAPP AIGP Body of Knowledge. It is not legal advice. The merchant, as deployer, should confirm it with their own counsel, and recheck it when the Act's guidance or timelines change.
+
+### Is it an AI system?
+
+The AI Act (Article 3(1)) defines an AI system as machine-based, designed to operate with some autonomy, possibly adaptive, and inferring from its input how to generate outputs such as content, predictions, recommendations or decisions that can influence physical or virtual environments. The OECD's 2023 definition is close to the same wording.
+
+- **With Claude intake: yes, in my view.** The intake infers structured line items from free text with a general-purpose model, and those outputs feed recommendations (ready or review) that influence a commercial document. The inference step is what brings it in, even though everything after it is deterministic.
+- **With the rule-based intake only: probably not.** It applies rules written by people, with no inference beyond them. The Commission's guidelines on the definition put systems that only follow human-defined rules outside it. Nothing in this card relies on that conclusion: the same controls apply either way.
+
+**Roles.** Anthropic is the provider of the general-purpose AI model and carries the GPAI obligations. Whoever places this assistant on the market or puts it into service under their own name is the provider of the AI system; a merchant that deploys it for its own staff is the deployer. For an open-source deployment run by the merchant, the merchant may be both.
+
+### Why it is not high-risk
+
+Under Article 6, a system is high-risk if it is a safety component of a product covered by Annex I harmonisation law, or if it falls in an Annex III use case.
+
+- **Annex I:** it is not a safety component of a regulated product. It drafts commercial quotes for fasteners; it does not control machinery, vehicles or anything whose safety depends on it.
+- **Annex III:** none of the listed areas applies. It is not used for biometrics, critical infrastructure management, education, employment or worker management, access to essential public or private services (such as credit scoring or insurance pricing for individuals), law enforcement, migration, or justice and democratic processes. Its users are business buyers and sales staff; its decisions concern orders, not people.
+- **Article 5:** it uses none of the prohibited practices (no manipulation of people, social scoring, emotion recognition or biometric categorisation).
+
+**What would change this view:** using it to evaluate or rank staff (for example, rep performance from the corrections log), to set individual consumer prices, or as a component of safety-critical supply where the quote itself certifies the part.
+
+### Transparency duties
+
+- **AI literacy (Article 4)** applies to providers and deployers of any AI system. The merchant should make sure reps understand what the assistant does and does not do: this card, the review sheet's flags and the degraded-run warning are written for that.
+- **Interaction with people (Article 50(1)).** Reps use the review page knowing it is an AI-assisted tool; the sheet names the intake model on every review. Buyers using an MCP client interact with that client's assistant, whose provider carries the disclosure duty; the server's results label customer and store content as data.
+- **Synthetic content (Article 50(2)).** The intake's output is a structured extraction of the customer's own text, and the quote's prices and parts come from the store, so in my view it falls under the exception for output that does not substantially alter the input data. Drafts are reviewed and sent by a person, not published as machine-generated text.
+- **Data protection** is separate: GDPR applies to the personal data in RFQs regardless of the AI Act. See [data-handling.md](data-handling.md).
+
+### OECD AI Principles
+
+| Principle | How the system addresses it |
+|---|---|
+| Inclusive growth and well-being | Saves rep time on routine lines; keeps people in charge of every offer. |
+| Human rights, fairness and privacy | Processes orders, not people; data minimised at intake; deletion routes for every copy (ADR 18). |
+| Transparency and explainability | Every flag states its reason; every number comes from the store; runs can be replayed and scored (ADR 12). |
+| Robustness, security and safety | Tool-less intake, caller-scoped access, single-use approvals, a safety gate on two eval sets, a marked degraded mode (ADR 26). |
+| Accountability | Audit log with a `trace_id` per call; ADRs for each design choice; this card and its change log. |
+
+## Risk register
+
+Likelihood and impact are qualitative judgements (low, medium, high), not measurements. "Residual" is the risk left with the mitigations in place.
+
+| Risk | Likelihood | Impact | Mitigation | Residual |
+|---|---|---|---|---|
+| A wrong line is marked ready and quoted | Low | High (margin, trust, wrong part supplied) | Ready only on exact, unique, stocked, priced match; gate at 0 on two sets in CI; rep sees the draft preview | Low. Real RFQs may differ from both synthetic sets until measured on the merchant's own quotes. |
+| Prompt injection in an RFQ changes the outcome | Medium (attempts) | High | No tools at intake; prices from the store; instructions quoted to the rep; human approval; 10 variants in the held-out set | Low. Not yet measured for Claude on the held-out set. |
+| Agent confirms a draft without a person reading it | Medium (MCP clients vary) | Medium (unwanted draft) | Draft only; single-use token; server instructions; submit off by default; CLI and review page require a person | Medium through general MCP clients; low through the review page and CLI. |
+| Customer personal data kept too long or exposed | Medium | Medium | Minimised intake; `shape` audit mode; run-file expiry; audit rotation; owner-only files; deletion commands | Low to medium, depending on the operator turning these on (all off by default except minimised intake). |
+| Data sent to a third party (Anthropic) against policy | Low | Medium | Rule-based intake keeps data in-house; ZDR available; Covered Models listed | Low. Open question on the server-side refusal fallback model under ZDR. |
+| Claude outage stops quoting | Medium | Low to medium | Rule-based fallback, marked degraded (ADR 26); inbox retries later | Low. Degraded reviews find fewer lines and report no injections. |
+| Over-flagging makes reps ignore flags | Medium | Medium | Review precision target (70%) and watch list; prompt fix for bare counts | Medium until re-measured. |
+| Admin-level access leaks across companies | Low | High | Never an admin token; one company user per call; tested scoping (ADR 1) | Low. |
+| Cost overrun from paid intake | Low | Low | Per-user hourly review cap; inbox daily budget; rule-based default on the server | Low. |
+| Eval set tuned until it no longer predicts real performance | Medium | Medium | Held-out set never tuned against; synthetic-only rule; corrections path to a merchant set | Medium until a merchant set exists. |
+
+## Monitoring and incident response
+
+**What to watch.** The audit log has one JSON line per tool call. Useful fields: `ts`, `caller`, `company_id`, `tool`, `outcome`, `error_code`, `duration_ms`, `upstream` (store calls, time, failures), `trace_id`, and, for `review_rfq`, `degraded` when intake fell back. With jq:
+
+```bash
+# Degraded RFQ reviews per day, by reason
+jq -r 'select(.tool=="review_rfq" and .degraded) | "\(.ts[:10]) \(.degraded.reason)"' audit.jsonl | sort | uniq -c
+# Error codes per tool
+jq -r 'select(.outcome=="error") | "\(.tool) \(.error_code)"' audit.jsonl | sort | uniq -c
+# Every draft saved, with who and when
+jq -c 'select(.tool=="draft_negotiable_quote" and .outcome=="ok" and .input.confirmation_token) | {ts, caller, company_id, trace_id}' audit.jsonl
+# One call, from the trace_id a user quoted
+jq -c 'select(.trace_id=="<trace_id>")' audit.jsonl
+```
+
+Signals worth an alert: a rise in degraded reviews (an Anthropic outage, or RFQs too long for one pass); `UPSTREAM_UNAVAILABLE` or high `upstream.ms` (the store); repeated `INVALID_INPUT` on `review_rfq` (refusals or unreadable files); many `RATE_LIMITED` for one caller; CI failing on the safety gate.
+
+**Incident response.**
+
+1. **Identify.** Get the `trace_id` from the user (every tool result returns it in `_meta`), or the time and the caller. Find the audit line and the store calls it made.
+2. **Contain.** Turn off the tool involved with `COMMERCE_TOOLS_DISABLED` (for example `review_rfq` or `draft_negotiable_quote`) and restart; unknown names fail at startup, so a typo cannot leave it on. Over HTTP, revoke the user's token. For intake problems, `COMMERCE_RFQ_EXTRACTOR=heuristic` keeps RFQ data in-house.
+3. **Assess.** Check drafts in Magento for the affected company: drafts are never sent without a person, so the question is which drafts a person then submitted. Check `suspicious_instructions` in the saved review or run file.
+4. **Fix and prove it.** Write the case as a synthetic line in the golden set (never the customer's text; follow [data-handling.md](data-handling.md)), fix it, and confirm the gate is 0 on both sets. Record a significant change as an ADR.
+5. **Tell people.** Personal data involved: the merchant's data protection process applies. A security issue in this software: [SECURITY.md](../SECURITY.md).
+
+## Change log
+
+| Date | Version | Change |
+|---|---|---|
+| 11 November 2026 | 0.1 to 0.4 | MCP server, caller-scoped safety model, PaaS adapter, RFQ quote assistant with the golden set, Streamable HTTP with OAuth and tracing, service targets, data-handling note, minimised audit mode |
+| 11 to 15 November 2026 | 0.4 | Shared Redis state, stateless HTTP mode, Vercel entry, hardening of sign-in, store adapter and assistant |
+| 28 November 2026 | 0.5.0 | `review_rfq` tool, review page, quote negotiation tools (opt-in), RFQ inbox |
+| 29 November 2026 | 0.5.0 | Held-out eval set with 10 injection variants, gated in CI; rule-based fix for dot-thousands quantities; Claude intake fallback with marked degraded runs (ADR 26); intake prompt change for bare counts; optional run-file expiry and audit log rotation; this system card |
