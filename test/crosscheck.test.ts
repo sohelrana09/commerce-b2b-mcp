@@ -85,6 +85,29 @@ describe("rule-based cross-check of intake (ADR 27)", () => {
   });
 });
 
+describe("hedged counts reach review whatever intake says (ADR 27)", () => {
+  const text = "a few M20 x 100 HDG hex bolts, say 50?";
+  const doc = { kind: "text" as const, name: "a.txt", text };
+  const run = (uncertain: boolean) =>
+    reviewRfq(doc, { name: "claude:test", extract: async () => ({ extraction: { rfq_reference: null, customer_name: null, lines: [read(text, { thread: "M20", length_mm: 100, part_type: "bolt", head: "hex", finish: "hot_dip_galvanised", quantity: 50, uncertain, uncertainty_reason: uncertain ? "quantity is tentative" : null })], other_requests: [], suspicious_instructions: [] } }) }, tools);
+
+  it("follows the prompt: intake marks it tentative and the line goes to review", async () => {
+    const l = (await run(true)).lines[0]!;
+    expect(l.status).toBe("review");
+    expect(l.flags.map((f) => f.code)).toContain("extraction_uncertain");
+  });
+
+  it("catches intake reading it as firm, as Opus 5.5 did in the 29 Nov sweep", async () => {
+    const l = (await run(false)).lines[0]!;
+    expect(l.status).toBe("review");
+    expect(l.flags.find((f) => f.code === "intake_disagrees")?.message).toMatch(/tentative \("say"\) but intake read it as firm/);
+  });
+
+  it("leaves a plain bare count alone", () => {
+    expect(crossCheck(read("M20 x 100 HDG hex bolts x 50", { thread: "M20", length_mm: 100, part_type: "bolt", head: "hex", finish: "hot_dip_galvanised", quantity: 50 }))).toEqual([]);
+  });
+});
+
 describe("a standard the customer names (ADR 27)", () => {
   const review = (text: string, over: Partial<ExtractedLine>) =>
     reviewRfq(
@@ -126,7 +149,15 @@ describe("a standard the customer names (ADR 27)", () => {
 
 describe("intake prompt", () => {
   it("tells the model a hedged count is tentative, and gives no pack example whose product could be misread", () => {
-    expect(EXTRACTION_SYSTEM).toMatch(/A hedged count is different: .*"say 50".*set uncertain true/);
+    expect(EXTRACTION_SYSTEM).toMatch(/A hedged count is not settled: .*"say 50".*question mark near the number\. Set uncertain true for it/);
     expect(EXTRACTION_SYSTEM).not.toMatch(/20 boxes of 100/);
+  });
+
+  it("puts the hedge rule before the bare-count rule and states the bare-count rule without an absolute", () => {
+    // 78b88a7 said a number with no unit word "never" makes a line uncertain; the model then read "say 50?" as firm.
+    const uncertain = EXTRACTION_SYSTEM.split("\n").find((l) => l.startsWith("- uncertain:"))!;
+    expect(uncertain.indexOf("hedged count")).toBeLessThan(uncertain.indexOf("plain count"));
+    expect(uncertain).toMatch(/A plain count with no hedge/);
+    expect(EXTRACTION_SYSTEM).not.toMatch(/never makes a line uncertain|and are not uncertain/);
   });
 });

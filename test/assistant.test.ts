@@ -220,7 +220,7 @@ describe("Claude intake", () => {
     expect(p.model).toBe("claude-opus-5-5");
     expect(p.system).toEqual([{ type: "text", text: EXTRACTION_SYSTEM, cache_control: { type: "ephemeral" } }]);
     // A bare count ("x 100") is pieces, not a reason to flag the line (the main source of extra review flags).
-    expect(EXTRACTION_SYSTEM).toMatch(/A bare count is not a judgement call: "x 100"/);
+    expect(EXTRACTION_SYSTEM).toMatch(/A plain count with no hedge \("x 100", "100 off", a number with no unit word\) is that many pieces and needs no judgement/);
     expect(p.fallbacks).toBe("default");
     expect(p.output_config.format).toBeDefined();
     // The RFQ goes in the user turn, fenced, never in the system prompt.
