@@ -66,6 +66,8 @@ export interface Candidate {
   pack_size: number | null;
   /** The standard the catalogue says the part follows ("ISO 4017"), when it says. */
   standard?: string | null;
+  /** The head style the catalogue gives the part ("hex", "countersunk"), when it gives one. */
+  head?: string | null;
   /** Style words shared with the customer's text; only used to break score ties. */
   style?: number;
 }
@@ -98,7 +100,7 @@ export interface QuoteReview {
 }
 
 /** The fields of tool results this pipeline reads (the tools' own output shapes). */
-interface SearchRow { sku: string; name: string; score: number; mismatched?: string[]; pack_size: number | null; attributes?: { standard?: string | null } }
+interface SearchRow { sku: string; name: string; score: number; mismatched?: string[]; pack_size: number | null; attributes?: { standard?: string | null; head?: string | null } }
 interface StockRow { sku: string; salable_qty: number | null; in_stock: boolean; message: string }
 interface PriceRow { sku: string; unit_price: number; line_total: number; currency: string; price_source: string }
 
@@ -237,6 +239,7 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
       mismatched: r.mismatched ?? [],
       pack_size: r.pack_size,
       standard: r.attributes?.standard ?? null,
+      head: r.attributes?.head ?? null,
     }));
     return { index, line, flags, candidates };
   });
@@ -254,7 +257,11 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
       if (match.score < 1) {
         flags.push({ code: "partial_match", message: `Best match differs on: ${match.mismatched.join(", ")}.` });
       }
-      const ties = rest.filter((c) => c.score === match.score && c.style === match.style);
+      // Style words only break ties the customer's text settles. When intake read no head, a style word can still
+      // favour one head over another ("screws" is in "Countersunk Screw" but not in "Hex Set Screw"), so a tied part
+      // with a different head is never settled that way: a rep picks the head.
+      const headOpen = (c: Candidate) => !line.head && (c.head ?? null) !== (match.head ?? null);
+      const ties = rest.filter((c) => c.score === match.score && (c.style === match.style || headOpen(c)));
       if (ties.length) {
         flags.push({
           code: "ambiguous",

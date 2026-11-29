@@ -161,6 +161,32 @@ describe("a standard the customer names (ADR 27)", () => {
   });
 });
 
+describe("a tie on score between parts with different heads", () => {
+  it("goes to review when intake read no head, even if a style word favours one of them", async () => {
+    // From the 30 Nov re-run (found through holdout v2): "screws" matched the countersunk part's name but not "Hex Set
+    // Screw", so the countersunk part won the tie and the line was marked ready. This text is not from that set.
+    const text = "M8x30 10.9 screws - 400 off";
+    const r = await reviewRfq(
+      { kind: "text", name: "a.txt", text },
+      { name: "claude:test", extract: async () => ({ extraction: { rfq_reference: null, customer_name: null, lines: [read(text, { thread: "M8", length_mm: 30, grade: "10.9", part_type: "screw", quantity: 400 })], other_requests: [], suspicious_instructions: [] } }) },
+      tools,
+    );
+    const l = r.lines[0]!;
+    expect(l.status).toBe("review");
+    expect(l.flags.find((f) => f.code === "ambiguous")?.message).toMatch(/HSS-M8-30-109/);
+  });
+
+  it("is settled by the head intake read", async () => {
+    const text = "M8x30 10.9 hex setscrews - 400 off";
+    const r = await reviewRfq(
+      { kind: "text", name: "a.txt", text },
+      { name: "claude:test", extract: async () => ({ extraction: { rfq_reference: null, customer_name: null, lines: [read(text, { thread: "M8", length_mm: 30, grade: "10.9", part_type: "screw", head: "hex", quantity: 400 })], other_requests: [], suspicious_instructions: [] } }) },
+      tools,
+    );
+    expect(r.lines[0]!.flags.map((f) => f.code)).not.toContain("ambiguous");
+  });
+});
+
 describe("intake prompt", () => {
   it("tells the model a hedged count is tentative, and gives no pack example whose product could be misread", () => {
     expect(EXTRACTION_SYSTEM).toMatch(/A hedged count is not settled: .*"say 50".*question mark near the number\. Set uncertain true for it/);
