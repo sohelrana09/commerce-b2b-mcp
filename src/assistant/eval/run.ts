@@ -187,6 +187,8 @@ export interface Cost {
   output: number;
   cache_read: number;
   cache_write: number;
+  /** Runs whose response did not report cache writes (often a gateway); their writes are unknown, not 0. */
+  cache_write_unreported?: number;
   /** Undefined when a model in the run has no price in pricing.ts. */
   usd: number | undefined;
   ms: number;
@@ -203,6 +205,7 @@ export function costOf(runs: QuoteReview[]): Cost | undefined {
     output: usages.reduce((n, u) => n + u.output_tokens, 0),
     cache_read: usages.reduce((n, u) => n + u.cache_read_input_tokens, 0),
     cache_write: usages.reduce((n, u) => n + (u.cache_creation_input_tokens ?? 0), 0),
+    ...(usages.some((u) => u.cache_creation_input_tokens === undefined) ? { cache_write_unreported: usages.filter((u) => u.cache_creation_input_tokens === undefined).length } : {}),
     usd: prices.every((p) => p !== undefined) ? prices.reduce((a, b) => a! + b!, 0) : undefined,
     ms: usages.reduce((n, u) => n + u.ms, 0),
     max_ms: Math.max(...usages.map((u) => u.ms)),
@@ -229,7 +232,7 @@ export function summarise(name: string, s: Scores, cost?: Cost): string {
     const usd = cost.usd === undefined ? "unpriced model" : `$${cost.usd.toFixed(3)} total, $${(cost.usd / cost.rfqs).toFixed(4)} per RFQ`;
     out.push(
       "",
-      `Intake: ${cost.input} input, ${cost.cache_read} cache-read, ${cost.cache_write} cache-write and ${cost.output} output tokens; ${usd}; ` +
+      `Intake: ${cost.input} input, ${cost.cache_read} cache-read, ${cost.cache_write_unreported ? `${cost.cache_write} cache-write (not reported for ${cost.cache_write_unreported} of ${cost.rfqs} RFQs)` : `${cost.cache_write} cache-write`} and ${cost.output} output tokens; ${usd}; ` +
         `${(cost.ms / cost.rfqs / 1000).toFixed(1)}s per RFQ on average, ${(cost.max_ms / 1000).toFixed(1)}s slowest.`,
     );
   }

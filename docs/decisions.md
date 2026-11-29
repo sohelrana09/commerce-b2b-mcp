@@ -154,11 +154,17 @@ A log of the decisions behind `commerce-b2b-mcp` and the RFQ quote assistant: wh
 
 ### 15. Model, effort and caching for intake
 
-**Decision.** Default Claude Opus 5.5 at medium effort, overridable with `RFQ_MODEL` and `RFQ_EFFORT`. The system prompt is frozen and cached. Server-side refusal fallbacks are on.
+**Decision.** Default Claude Opus 5.5 at medium effort, overridable with `RFQ_MODEL` and `RFQ_EFFORT`. The system prompt is frozen and carries the only cache breakpoint. Server-side refusal fallbacks are on.
 
-**Measured.** $0.078 and 39 seconds per RFQ on the golden set (about 220 output tokens and 2.3 seconds per line), within the [service targets](service-targets.md). Most of the cost is output, so it scales with lines, not with the prompt. Caching the 2,850-token system prompt saves about $0.011 per RFQ (about 12%).
+**Measured.** $0.078 and 39 seconds per RFQ on the golden set (about 220 output tokens and 2.3 seconds per line), within the [service targets](service-targets.md). Most of the cost is output, so it scales with lines, not with the prompt.
 
 **Next.** The sweep (`npm run eval -- --sweep`) runs low and high effort, Sonnet and Haiku in parallel and picks the cheapest setting with 0 wrong lines marked ready, the injection noticed, and top-1 and needs-review recall within 2 points of the best. It is built but not yet run. At current volumes the saving is small; at 10,000 RFQs a month it is worth the run. Haiku has no server-side refusal fallback, so the intake does not request one there.
+
+**Update (30 November): caching is not shown to work.** An earlier version of this decision claimed caching saved about $0.011 per RFQ. That figure came from the 11 November run, which recorded 25,614 cache-read tokens over 9 RFQs (about 2,850 each) and 0 cache-write tokens. No saved run has ever recorded a cache write. In the 29 November sweep, cache reads were a near-constant 356 tokens per RFQ on Opus 5.5, 491 on Sonnet 5.5 and 469 on Haiku 5.5, with occasional reads of 0. Those reads are far smaller than the system prompt (about 3,100 characters), so they are not the breakpoint on it. The saving is withdrawn: not yet measured.
+
+What was checked. The breakpoint is in the right place: there are no tools, the one system block is the frozen prompt with `cache_control`, and the RFQ is only in `messages` (a test now holds this). The prompt is above the 512-token minimum the documentation gives for Opus 5.5, Sonnet 5.5 and Haiku 5.5, judging by its length; its exact token count is not yet measured. Requests within one setting run one after another, and parallel settings use different models, which never share a cache, so parallel requests do not explain it. One bug was found and fixed: a response that did not report cache writes was recorded as 0 writes. It is now left out, and the eval summary says how many RFQs did not report them.
+
+Not settled. The 29 November sweep went through a gateway set in `ANTHROPIC_BASE_URL`, and a gateway can drop `cache_control` or the usage fields. To find out, run `npm run cache-check -- --model claude-haiku-5-5` (paid, a fraction of a cent), once with the gateway and once without, and repeat with `--model claude-opus-5-5` (a few cents). It counts the prompt's tokens (free), sends the same request twice, and prints the cache fields as reported. Cached as intended means request 1 writes and request 2 reads about the same number of tokens.
 
 ### 16. Evals: one number that must be zero
 

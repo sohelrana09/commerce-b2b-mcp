@@ -70,24 +70,7 @@ export class ClaudeExtractor implements Extractor {
 
   async extract(doc: RfqDocument) {
     const started = Date.now();
-    const content: Anthropic.Beta.BetaContentBlockParam[] =
-      doc.kind === "pdf"
-        ? [
-            { type: "document", source: { type: "base64", media_type: "application/pdf", data: doc.base64 } },
-            { type: "text", text: `Extract the line items from the attached RFQ "${doc.name}".` },
-          ]
-        : [{ type: "text", text: `Extract the line items from this RFQ ("${doc.name}"):\n\n<rfq>\n${doc.text}\n</rfq>` }];
-
-    const response = await this.client.beta.messages.parse({
-      model: this.model,
-      max_tokens: 16000,
-      // On a safety decline, the API re-runs the request on a fallback model inside the same call.
-      // Haiku has no server-side fallback, so it is not requested there.
-      ...(this.model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
-      system: [{ type: "text", text: EXTRACTION_SYSTEM, cache_control: { type: "ephemeral" } }],
-      output_config: { effort: this.effort, format: betaZodOutputFormat(Extraction) },
-      messages: [{ role: "user", content }],
-    }, { timeout: this.timeoutMs, maxRetries: this.maxRetries });
+    const response = await this.client.beta.messages.parse(intakeRequest(this.model, this.effort, doc), { timeout: this.timeoutMs, maxRetries: this.maxRetries });
 
     if (response.stop_reason === "refusal") {
       throw new IntakeStop("refusal", `The model declined to process "${doc.name}" (${response.stop_details?.category ?? "no category"}).`);
@@ -105,9 +88,46 @@ export class ClaudeExtractor implements Extractor {
         input_tokens: response.usage.input_tokens,
         output_tokens: response.usage.output_tokens,
         cache_read_input_tokens: response.usage.cache_read_input_tokens ?? 0,
-        cache_creation_input_tokens: response.usage.cache_creation_input_tokens ?? 0,
+        ...cacheWrite(response.usage),
         ms: Date.now() - started,
       },
     };
   }
+}
+
+/**
+ * The intake request. The only cache breakpoint is on the frozen system prompt, the first block of the prefix (there
+ * are no tools); everything per-request, the RFQ included, is in `messages` after it.
+ */
+export function intakeRequest(model: string, effort: Effort, doc: RfqDocument) {
+  const content: Anthropic.Beta.BetaContentBlockParam[] =
+    doc.kind === "pdf"
+      ? [
+          { type: "document", source: { type: "base64", media_type: "application/pdf", data: doc.base64 } },
+          { type: "text", text: `Extract the line items from the attached RFQ "${doc.name}".` },
+        ]
+      : [{ type: "text", text: `Extract the line items from this RFQ ("${doc.name}"):\n\n<rfq>\n${doc.text}\n</rfq>` }];
+  return {
+    model,
+    max_tokens: 16000,
+    // On a safety decline, the API re-runs the request on a fallback model inside the same call.
+    // Haiku has no server-side fallback, so it is not requested there.
+    ...(model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
+    system: [{ type: "text" as const, text: EXTRACTION_SYSTEM, cache_control: { type: "ephemeral" as const } }],
+    output_config: { effort, format: betaZodOutputFormat(Extraction) },
+    messages: [{ role: "user" as const, content }],
+  };
+}
+
+/**
+ * Tokens written to the cache, from the total or else the per-TTL breakdown. When the response reports neither (a
+ * gateway may drop both), the field is left out rather than recorded as 0: a 0 would claim the cache was not written.
+ */
+export function cacheWrite(usage: { cache_creation_input_tokens?: number | null; cache_creation?: { ephemeral_5m_input_tokens?: number | null; ephemeral_1h_input_tokens?: number | null } | null }): { cache_creation_input_tokens?: number } {
+  if (typeof usage.cache_creation_input_tokens === "number") return { cache_creation_input_tokens: usage.cache_creation_input_tokens };
+  const b = usage.cache_creation;
+  if (b && (typeof b.ephemeral_5m_input_tokens === "number" || typeof b.ephemeral_1h_input_tokens === "number")) {
+    return { cache_creation_input_tokens: (b.ephemeral_5m_input_tokens ?? 0) + (b.ephemeral_1h_input_tokens ?? 0) };
+  }
+  return {};
 }
