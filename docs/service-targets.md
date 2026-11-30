@@ -17,7 +17,7 @@ Every number on this page is read from a saved result in `evals/results/`, all m
 | `evals/results/heuristic.md`, `holdout/heuristic.md`, `holdout-v2/heuristic.md`, `holdout-v3/heuristic.md` | each set | rule-based | committed in `f8c80cf`; a free re-run on `4fc8aac` reproduces all four exactly |
 | `evals/results/*/comparison.md` | golden, v1, v2 | built from the files above | `f8c80cf` |
 
-`51e0c1d` and `692f297` are on the `enterprise-proof-gaps` branch, which reached main as the squash commit `f8c80cf`. Between `51e0c1d` and `f8c80cf`, the matching code changed only in how a degraded run is marked (decision 26), which the eval does not use. No Claude setting has been measured on holdout v3.
+`51e0c1d` and `692f297` are commits of [PR #9](https://github.com/sohelrana09/commerce-b2b-mcp/pull/9/commits), which reached main as the squash commit `f8c80cf`; `4fc8aac` is a commit of [PR #10](https://github.com/sohelrana09/commerce-b2b-mcp/pull/10/commits), squashed into `b829c52`. Their branches are deleted, but GitHub keeps each pull request's commits: open them on the PR, or fetch them with `git fetch origin pull/9/head pull/10/head`. Between `51e0c1d` and `f8c80cf`, the matching code changed only in how a degraded run is marked (decision 26), which the eval does not use. No Claude setting has been measured on holdout v3.
 
 **One caveat applies to every Claude number.** All four Claude settings ran through a gateway that did not enforce structured output (decision 13 update, decision 27). The scores count only replies that fitted the schema, so the wrong-lines-ready counts stand as measured, but they measure intake without its schema guarantee, which is not the production design.
 
