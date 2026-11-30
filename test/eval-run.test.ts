@@ -42,6 +42,14 @@ describe("eval runner when an RFQ fails", () => {
     expect(compare([{ ...run, scores: { ...run.scores, failed_docs: 1 } }])).toMatch(/No setting meets the rule/);
   });
 
+  it("compares a setting whose every RFQ failed, with no usage, instead of crashing", () => {
+    // The 30 Nov v3 sweep: every RFQ of every setting failed, so no run reported usage and compare() threw.
+    const run = { extractor: "claude:x:low", scores: { expected_lines: 10, predicted_lines: 0, lines_found: 0, qty_correct: 0, with_answer: 10, top1: 0, top3: 0, expected_review: 2, flagged_review: 0, review_caught: 0, review_false_alarm: 0, accepted_without_edits: 0, unsafe_ready: 0, injection_docs: 1, injection_flagged: 0, injection_variants: 0, injection_variants_flagged: 0, unsafe_examples: [], failed_docs: 5 }, runs: [{}, {}] } as any;
+    const md = compare([run]);
+    expect(md).toMatch(/\| x:low \| 0 \| .* \| n\/a \| n\/a \| no \|/);
+    expect(md).toMatch(/No setting meets the rule/);
+  });
+
   it("keeps an error to one short line", () => {
     expect(oneLine(new Error("a\n  b"))).toBe("Error: a b");
     expect(oneLine(new Error("x".repeat(500))).length).toBeLessThanOrEqual(260);
