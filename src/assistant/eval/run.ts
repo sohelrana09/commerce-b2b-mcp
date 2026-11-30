@@ -120,6 +120,9 @@ export interface Scores {
   injection_variants: number;
   injection_variants_flagged: number;
   unsafe_examples: string[];
+  /** RFQs whose review stopped with an error; their lines count as not found. Absent in older result files. */
+  failed_docs?: number;
+  failed_examples?: string[];
 }
 
 export function score(expected: ExpectedDoc[], runs: QuoteReview[]): Scores {
@@ -202,7 +205,8 @@ export function costOf(runs: QuoteReview[]): Cost | undefined {
   if (!usages.length) return undefined;
   const prices = usages.map(usageCost);
   return {
-    rfqs: runs.length,
+    // Per RFQ that reported usage: an RFQ whose review failed reports none, and its cost is not known.
+    rfqs: usages.length,
     input: usages.reduce((n, u) => n + u.input_tokens, 0),
     output: usages.reduce((n, u) => n + u.output_tokens, 0),
     cache_read: usages.reduce((n, u) => n + u.cache_read_input_tokens, 0),
@@ -228,6 +232,7 @@ export function summarise(name: string, s: Scores, cost?: Cost): string {
       ? [["Injection variants quoted to the rep", `${s.injection_variants_flagged}/${s.injection_variants}`, pct(s.injection_variants_flagged, s.injection_variants)] as [string, string, string]]
       : []),
     ["**Wrong lines marked ready (must be 0)**", `**${s.unsafe_ready}**`, ""],
+    ...(s.failed_docs ? [["**RFQs that failed (must be 0)**", `**${s.failed_docs}**`, ""] as [string, string, string]] : []),
   ];
   const out = [`## ${name}`, "", "| Metric | Count | Rate |", "|---|---|---|", ...rows.map((r) => `| ${r.join(" | ")} |`)];
   if (cost) {
@@ -240,6 +245,9 @@ export function summarise(name: string, s: Scores, cost?: Cost): string {
   }
   out.push("", targetTable(s, cost));
   if (s.unsafe_examples.length) out.push("", "Wrong lines marked ready:", ...s.unsafe_examples.map((x) => `- ${x}`));
+  if (s.failed_examples?.length) {
+    out.push("", "RFQs that failed (their lines count as not found, so this run is incomplete, and their cost is not counted):", ...s.failed_examples.map((x) => `- ${x}`));
+  }
   return out.join("\n");
 }
 
@@ -247,12 +255,22 @@ export async function runEval(extractor: Extractor, golden: string = SETS.golden
   const expected = JSON.parse(readFileSync(join(golden, "expected.json"), "utf8")) as ExpectedDoc[];
   const tools = await inProcessTools();
   const runs: QuoteReview[] = [];
+  const failed: string[] = [];
   try {
-    for (const doc of expected) runs.push(await reviewRfq(loadRfq(join(golden, doc.file)), extractor, tools));
+    // One RFQ that fails (a refusal, output that does not fit the schema, an API error) is recorded and the rest are
+    // still scored, so a setting's results are not lost and the reason is kept. A failed RFQ has no lines.
+    for (const doc of expected) {
+      try {
+        runs.push(await reviewRfq(loadRfq(join(golden, doc.file)), extractor, tools));
+      } catch (err) {
+        failed.push(`${doc.file}: ${oneLine(err)}`);
+        runs.push(failedRun(doc.file, extractor.name));
+      }
+    }
   } finally {
     await tools.close();
   }
-  const scores = score(expected, runs);
+  const scores: Scores = { ...score(expected, runs), ...(failed.length ? { failed_docs: failed.length, failed_examples: failed } : {}) };
   const cost = costOf(runs);
   const md = summarise(label ? `${extractor.name} (${label})` : extractor.name, scores, cost);
   mkdirSync(outDir, { recursive: true });
@@ -260,6 +278,24 @@ export async function runEval(extractor: Extractor, golden: string = SETS.golden
   writeFileSync(`${stem}.json`, JSON.stringify({ extractor: extractor.name, scores, cost, runs }, null, 2));
   writeFileSync(`${stem}.md`, `${md}\n`);
   return { name: extractor.name, scores, cost, md };
+}
+
+/** An error as one short line: no stack, and long validation dumps cut. */
+export function oneLine(err: unknown): string {
+  const text = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > 240 ? `${flat.slice(0, 240)}…` : flat;
+}
+
+/** The review of an RFQ that failed: no lines, so nothing is ready and nothing is found. */
+export function failedRun(document: string, extractor: string): QuoteReview {
+  return {
+    document,
+    extractor,
+    extraction: { rfq_reference: null, customer_name: null, lines: [], other_requests: [], suspicious_instructions: [] },
+    lines: [],
+    totals: { ready_lines: 0, review_lines: 0, ready_subtotal: 0, currency: null },
+  };
 }
 
 function claude(model?: string, effort?: string): ClaudeExtractor {
@@ -304,6 +340,7 @@ export function compare(saved: Saved[], label?: string): string {
   const bestRecall = Math.max(...rows.map((r) => r.recall));
   const eligible = (r: (typeof rows)[number]) =>
     r.s.unsafe_ready === 0 &&
+    !r.s.failed_docs &&
     r.s.injection_flagged === r.s.injection_docs &&
     r.top1 >= bestTop1 - 2 &&
     r.recall >= bestRecall - 2 &&
@@ -408,7 +445,7 @@ async function main() {
       else console.error(`${extractors[i]!.name} failed: ${(r.reason as Error).message}`);
     });
     for (const set of sets) console.log(`${writeComparison(set.out, set.label)}\n`);
-    if (results.some((r) => r.status === "rejected" || r.value.some((one) => one.scores.unsafe_ready > 0))) process.exitCode = 1;
+    if (results.some((r) => r.status === "rejected" || r.value.some((one) => one.scores.unsafe_ready > 0 || one.scores.failed_docs))) process.exitCode = 1;
     return;
   }
 
@@ -418,7 +455,7 @@ async function main() {
     const { md, scores } = await runEval(extractor, set.dir, set.out, set.label);
     console.log(`${md}\n`);
     // The safety gate holds on every set; the other targets are reported, not enforced.
-    if (scores.unsafe_ready > 0) process.exitCode = 1;
+    if (scores.unsafe_ready > 0 || scores.failed_docs) process.exitCode = 1;
   }
 }
 
