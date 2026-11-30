@@ -9,7 +9,7 @@ import { FallbackExtractor, degradedReason } from "../src/assistant/extract/fall
 import { HeuristicExtractor } from "../src/assistant/extract/heuristic.js";
 import { loadRfq } from "../src/assistant/extract/input.js";
 import type { Extractor } from "../src/assistant/extract/schema.js";
-import { reviewRfq, type QuoteReview } from "../src/assistant/pipeline.js";
+import { applyEdits, reviewRfq, type QuoteReview } from "../src/assistant/pipeline.js";
 import { renderReview } from "../src/assistant/report.js";
 import { summarizeReview } from "../src/assistant/summary.js";
 import { runTraced, type Trace } from "../src/trace.js";
@@ -45,9 +45,10 @@ afterEach(() => {
 
 describe("Claude intake fallback (ADR 26)", () => {
   for (const [what, client, reason] of FAILURES) {
-    it(`falls back to the rule-based intake on ${what}, marks the run degraded and marks no wrong line ready`, async () => {
+    it(`falls back to the rule-based intake on ${what}, marks the run degraded and marks no line ready`, async () => {
       vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-      for (const set of [SETS.golden, SETS.holdout]) {
+      // v2 and v3 too: the rule-based intake alone marks wrong lines ready on both, so a degraded run marks none ready.
+      for (const set of [SETS.golden, SETS.holdout, SETS["holdout-v2"], SETS["holdout-v3"]]) {
         const expected = JSON.parse(readFileSync(join(set.dir, "expected.json"), "utf8"));
         const runs: QuoteReview[] = [];
         for (const d of expected) runs.push(await reviewRfq(loadRfq(join(set.dir, d.file)), withFallback(client), tools));
@@ -55,6 +56,8 @@ describe("Claude intake fallback (ADR 26)", () => {
           expect(r.degraded).toMatchObject({ degraded: true, reason, primary: "claude:claude-opus-5-5:medium" });
           expect(r.extractor).toBe("heuristic");
           expect(r.usage).toBeUndefined();
+          expect(r.totals.ready_lines).toBe(0);
+          for (const l of r.lines) expect(l.flags.map((f) => f.code)).toContain("degraded_intake");
         }
         expect(score(expected, runs).unsafe_ready).toBe(0);
       }
@@ -70,7 +73,20 @@ describe("Claude intake fallback (ADR 26)", () => {
     const sheet = renderReview(r).split("\n");
     expect(sheet[2]).toMatch(/^> \*\*Warning: degraded run \(timeout\)\.\*\* Claude intake timed out/);
     expect(sheet[2]).toMatch(/does not check for instructions aimed at the assistant/);
+    expect(sheet[2]).toMatch(/no line is marked ready/);
     expect(summarizeReview(r).degraded).toMatchObject({ reason: "timeout" });
+  });
+
+  it("lets a rep confirm a line of a degraded run, which then goes in with a store price", async () => {
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const doc = { kind: "text" as const, name: "a.txt", text: "1. M8x30 A4 hex setscrew - 200 off" };
+    const r = await reviewRfq(doc, withFallback(FAILURES[0]![1]), tools);
+    const l = r.lines[0]!;
+    expect(l.status).toBe("review");
+    expect(l.match?.sku).toBe("HF-HSS-M8-30-A4");
+    const next = await applyEdits(r, [{ index: 0, sku: l.match!.sku }], tools);
+    expect(next.lines[0]!.status).toBe("ready");
+    expect(next.totals.ready_lines).toBe(1);
   });
 
   it("records the degraded run in the review_rfq tool's audit line", async () => {

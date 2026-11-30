@@ -53,7 +53,8 @@ export class FallbackExtractor implements Extractor {
         primary: this.primary.name,
         message:
           `${TOLD[reason]}, so the rule-based intake read this RFQ instead. It finds fewer lines and does not check for ` +
-          "instructions aimed at the assistant. Compare every line with the original RFQ, or review it again later.",
+          "instructions aimed at the assistant, so no line is marked ready: confirm each one against the original RFQ, " +
+          "or review it again later.",
       };
       markDegraded({ reason, primary: this.primary.name, fallback: this.fallback.name });
       process.stderr.write(`[commerce-b2b-mcp] RFQ intake degraded (${reason}): ${this.primary.name} failed, read by ${this.fallback.name}\n`);

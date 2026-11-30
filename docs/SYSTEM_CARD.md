@@ -156,7 +156,7 @@ Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../
 | Imperial size, non-fastener, size not stocked | Line goes to review. | Rep decides; nothing is substituted. |
 | Quantity implausible, short stock, no price, zero price | Line goes to review. | Rep decides. |
 | Claude refuses, or its output does not fit the schema | Run stops with a plain-language error. | No partial review is produced (ADR 13). |
-| Claude times out, is overloaded, returns 5xx, or is cut off | Rule-based intake reads the text; run marked degraded; warning first on the sheet; reason in the audit line (ADR 26). PDFs return an error. | Same gate as the rule-based intake (0 on both sets). Fewer lines found, and injections not reported; the warning says so. |
+| Claude times out, is overloaded, returns 5xx, or is cut off | Rule-based intake reads the text; run marked degraded; no line is ready until a rep confirms it; warning first on the sheet; reason in the audit line (ADR 26). PDFs return an error. | No line ready on a degraded run, so the rule-based intake's misreads on unfamiliar text (5 on holdout v2, 9 on v3) cannot reach a draft unconfirmed. Fewer lines found, and injections not reported; the warning says so. |
 | Claude rate limit (429), or other 4xx | Error, retryable or not. The inbox leaves mail for the next poll. | No review produced. |
 | Store unavailable or slow | Structured, retryable error (ADR 5); the inbox retries later. | No review or draft produced. |
 | Agent tries to confirm a write without approval | Only possible with a valid token from a preview of the identical input; single use; draft only. | Worst case is an unwanted draft in the store, which a person must still send. See the known limit above. |
@@ -217,7 +217,7 @@ Likelihood and impact are qualitative judgements (low, medium, high), not measur
 | Agent confirms a draft without a person reading it | Medium (MCP clients vary) | Medium (unwanted draft) | Draft only; single-use token; server instructions; submit off by default; CLI and review page require a person | Medium through general MCP clients; low through the review page and CLI. |
 | Customer personal data kept too long or exposed | Medium | Medium | Minimised intake; `shape` audit mode; run-file expiry; audit rotation; owner-only files; deletion commands | Low to medium, depending on the operator turning these on (all off by default except minimised intake). |
 | Data sent to a third party (Anthropic) against policy | Low | Medium | Rule-based intake keeps data in-house; ZDR available; Covered Models listed | Low. Open question on the server-side refusal fallback model under ZDR. |
-| Claude outage stops quoting | Medium | Low to medium | Rule-based fallback, marked degraded (ADR 26); inbox retries later | Low. Degraded reviews find fewer lines and report no injections. |
+| Claude outage stops quoting | Medium | Low to medium | Rule-based fallback, marked degraded, every line to review (ADR 26); inbox retries later | Low. Degraded reviews find fewer lines, report no injections and need a rep to confirm every line. |
 | Over-flagging makes reps ignore flags | Medium | Medium | Review precision target (70%) and watch list; prompt fix for bare counts | Medium until re-measured. |
 | Admin-level access leaks across companies | Low | High | Never an admin token; one company user per call; tested scoping (ADR 1) | Low. |
 | Cost overrun from paid intake | Low | Low | Per-user hourly review cap; inbox daily budget; rule-based default on the server | Low. |

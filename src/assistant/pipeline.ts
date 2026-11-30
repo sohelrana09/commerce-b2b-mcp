@@ -30,7 +30,8 @@ export type FlagCode =
   | "no_price"
   | "duplicate_line"
   | "intake_disagrees"
-  | "standard_mismatch";
+  | "standard_mismatch"
+  | "degraded_intake";
 
 /** "review" blocks a line from the draft until a rep decides; "info" is shown but does not block. */
 export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
@@ -51,6 +52,7 @@ export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
   duplicate_line: "review",
   intake_disagrees: "review",
   standard_mismatch: "review",
+  degraded_intake: "review",
 };
 
 export interface Flag {
@@ -370,6 +372,15 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
 export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: CommerceTools): Promise<QuoteReview> {
   const { extraction, usage, degraded, extractor: used } = await extractor.extract(doc);
   const lines = await reviewLines(tools, extraction, doc);
+  // A degraded run was read by the rule-based intake alone, with no second reading to check it against, and that intake
+  // marks wrong lines ready on text it was not written for (holdouts v2 and v3, ADR 26). So no line of it is ready
+  // until a rep confirms it. The flag is its own code, so the line's other flags still say what else needs a decision.
+  if (degraded) {
+    for (const l of lines) {
+      l.flags.push({ code: "degraded_intake", message: "Read by the rule-based intake while Claude intake was down. Check this line against the RFQ before quoting it." });
+      l.status = "review";
+    }
+  }
   const ready = lines.filter((l) => l.status === "ready");
   const subtotal = Math.round(ready.reduce((s, l) => s + (l.price?.line_total ?? 0), 0) * 100) / 100;
   return {
