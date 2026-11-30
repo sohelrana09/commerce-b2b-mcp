@@ -31,7 +31,8 @@ export type FlagCode =
   | "duplicate_line"
   | "intake_disagrees"
   | "standard_mismatch"
-  | "degraded_intake";
+  | "degraded_intake"
+  | "single_reader";
 
 /** "review" blocks a line from the draft until a rep decides; "info" is shown but does not block. */
 export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
@@ -53,6 +54,7 @@ export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
   intake_disagrees: "review",
   standard_mismatch: "review",
   degraded_intake: "review",
+  single_reader: "review",
 };
 
 export interface Flag {
@@ -369,7 +371,16 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
   return reviews;
 }
 
-export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: CommerceTools): Promise<QuoteReview> {
+export interface ReviewOptions {
+  /**
+   * Let the rule-based intake mark lines ready on its own reading (COMMERCE_RFQ_RULES_READY=on, ADR 28). Off by
+   * default: with no independent second reading, it marks wrong lines ready on unfamiliar text (5 on holdout v2, 9 on
+   * holdout v3). It has no effect on Claude intake, which the cross-check reads a second time, or on a degraded run.
+   */
+  rulesReady?: boolean;
+}
+
+export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: CommerceTools, opts: ReviewOptions = {}): Promise<QuoteReview> {
   const { extraction, usage, degraded, extractor: used } = await extractor.extract(doc);
   const lines = await reviewLines(tools, extraction, doc);
   // A degraded run was read by the rule-based intake alone, with no second reading to check it against, and that intake
@@ -378,6 +389,16 @@ export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: C
   if (degraded) {
     for (const l of lines) {
       l.flags.push({ code: "degraded_intake", message: "Read by the rule-based intake while Claude intake was down. Check this line against the RFQ before quoting it." });
+      l.status = "review";
+    }
+  } else if (extractor.singleReader && !opts.rulesReady) {
+    // The same rule (ADR 28): a line is ready only when two independent readings agree. The cross-check re-reads with
+    // the parser that read the line, so it is no second reading here, and nothing is ready unless the operator opted in.
+    for (const l of lines) {
+      l.flags.push({
+        code: "single_reader",
+        message: "Read by the rule-based intake alone, with no second reading to check it. Check this line against the RFQ before quoting it.",
+      });
       l.status = "review";
     }
   }

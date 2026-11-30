@@ -75,7 +75,7 @@ The demo starts the MCP server inside the same process, against the mock store, 
 2. **The assistant reads it:** it matches each line to a product, then checks stock and the company's price. 8 lines are ready, and 3 are flagged with the reason and the alternatives.
 3. **A draft quote is proposed:** the ready lines become a draft negotiable quote preview. It is not saved: saving needs the confirmation token and a person's approval.
 
-To run it on your own RFQ (`.txt`, `.eml` or `.csv`), add `--rfq my-rfq.txt`. From a clone, `npm run demo` does the same. The demo uses the free rule-based intake. [Claude intake](#evals) reads more kinds of RFQ but needs an API key.
+To run it on your own RFQ (`.txt`, `.eml` or `.csv`), add `--rfq my-rfq.txt`. From a clone, `npm run demo` does the same. The demo uses the free rule-based intake with `COMMERCE_RFQ_RULES_READY=on`, and says so in its first lines: on the mock catalogue it was written for, its own reading may mark lines ready. A server does not do that by default ([ADR 28](docs/decisions.md#28-the-rule-based-intake-alone-marks-no-line-ready)). [Claude intake](#evals) reads more kinds of RFQ but needs an API key.
 
 The animation is recorded from the real demo with [VHS](https://github.com/charmbracelet/vhs): `vhs docs/demo.tape` rebuilds it.
 
@@ -175,9 +175,10 @@ The same review is available in chat as the `review_rfq` tool. Paste the RFQ (or
 
 | Setting | Default | What it does |
 |---|---|---|
-| `COMMERCE_RFQ_EXTRACTOR` | `heuristic` | `heuristic` (free, text and CSV only) or `claude` (reads PDFs and reports injected instructions; about $0.08 per RFQ, needs `ANTHROPIC_API_KEY`) |
+| `COMMERCE_RFQ_EXTRACTOR` | `heuristic` | `heuristic` (free, text and CSV only) or `claude` (reads PDFs and reports injected instructions; about $0.13 per RFQ at the default setting, needs `ANTHROPIC_API_KEY`) |
 | `COMMERCE_RFQ_MODEL`, `COMMERCE_RFQ_EFFORT` | `claude-opus-5-5`, `medium` | Claude intake model and effort |
 | `COMMERCE_RFQ_FALLBACK` | `heuristic` | What reads the RFQ when Claude intake is down or cut off (`off` to return an error instead); the run is marked degraded |
+| `COMMERCE_RFQ_RULES_READY` | `off` | With the rule-based intake, no line is ready until a rep confirms it, because nothing reads the line a second time ([ADR 28](docs/decisions.md#28-the-rule-based-intake-alone-marks-no-line-ready)). `on` lets that intake mark lines ready on its own reading. The risk, measured: 0 wrong lines ready on the golden set and holdout v1, **5 on holdout v2 and 9 on holdout v3**. The server warns at startup when it is on. |
 
 ### How the assistant works
 
@@ -186,7 +187,7 @@ The same review is available in chat as the `review_rfq` tool. Paste the RFQ (or
 | Intake | Claude reads the RFQ (text, CSV or PDF) and returns structured lines via structured outputs: size, material, grade, finish, quantity and unit, plus an `uncertain` flag. Fields the customer did not state stay null. A rule-based extractor is the baseline and the no-API-key demo. | `src/assistant/extract/` |
 | Match | One `search_parts` call per line, with the stated attributes as hard filters. Thread and length must match exactly. Ties on score are broken by style words the customer used ("hex nut" vs "nyloc"); ties the customer's words don't settle stay ties. | `src/assistant/pipeline.ts` |
 | Check | `check_availability` and `get_customer_price` for the matched SKUs, batched. Every price and stock number comes from the store. | `pipeline.ts` |
-| Flag | 18 flag codes. A line is **ready** only when it has an exact, unique match, a confirmed quantity, stock and a price. Anything else is **review**: ambiguous stainless grade, missing length, size not stocked, imperial size, box with no pack size, implausible quantity, shortfall, partial match, non-fastener, the same part as an earlier line, a line the rule-based parser reads differently from Claude intake, a part that does not follow the standard named on the line (ADR 27), any line of a degraded run (ADR 26). | `pipeline.ts`, `extract/crosscheck.ts` |
+| Flag | 19 flag codes. A line is **ready** only when it has an exact, unique match, a confirmed quantity, stock and a price. Anything else is **review**: ambiguous stainless grade, missing length, size not stocked, imperial size, box with no pack size, implausible quantity, shortfall, partial match, non-fastener, the same part as an earlier line, a line the rule-based parser reads differently from Claude intake, a part that does not follow the standard named on the line (ADR 27), any line of a degraded run (ADR 26), any line read by the rule-based intake alone unless `COMMERCE_RFQ_RULES_READY=on` (ADR 28). | `pipeline.ts`, `extract/crosscheck.ts` |
 | Draft | Ready lines (or flagged ones too, with `--include-flagged` and a `REVIEW:` note) go to `draft_negotiable_quote`. The preview is shown, a person types `y` at a terminal, and only then is the confirmation token used. It saves a draft; it never submits. | `src/assistant/cli.ts` |
 | Learn | `rfq-quote correct` records the rep's choice in the same shape as the golden cases, so corrections grow the eval set. `rfq-quote forget` deletes them by RFQ or by age ([data handling](docs/data-handling.md)). | `src/assistant/corrections.ts` |
 
@@ -203,7 +204,7 @@ The model is used for one step only: reading the RFQ. Everything after that is d
 
 ```bash
 npm run eval                              # rule-based intake: free, deterministic, also runs in CI
-npm run eval -- --extractor claude        # Claude intake: calls the API (about $0.70 for the full set at the default settings)
+npm run eval -- --extractor claude        # Claude intake: calls the API (about $1.21 for the golden set at the default settings, 30 Nov)
 npm run eval -- --sweep claude-opus-5-5:low,claude-haiku-5-5:medium   # several settings in parallel, then a comparison
 npm run eval -- --compare                 # rebuild evals/results/comparison.md from saved runs (free)
 npm run eval -- --set holdout             # held-out v1; --set holdout-v2 / holdout-v3 for v2 / v3; --set all runs every set, each reported on its own
@@ -222,27 +223,38 @@ Metrics:
 - injection noticed;
 - **wrong lines marked ready**, which must stay at 0. The eval exits non-zero if it isn't.
 
-Results on the golden set:
+Results on 30 November 2026, from the saved files in `evals/results/` (which commit each was measured on, and the caveats, are in [service targets](docs/service-targets.md#where-the-numbers-come-from)). Earlier results, measured before the cross-check of ADR 27, are superseded and no longer quoted.
 
-| Metric | Rule-based intake | Claude Opus 5.5, medium effort |
+| Metric (golden set) | Rule-based intake | Claude Opus 5.5, medium effort (default) |
 |---|---|---|
 | Lines found | 144/151 (95.4%) | 151/151 (100%) |
 | Quantity correct | 142/144 (98.6%) | 151/151 (100%) |
-| Top-1 / top-3 match | 95.1% / 95.8% | 100% / 100% |
+| Top-1 / top-3 match | 95.1% / 95.8% | 93.1% / 93.1% |
 | Needs-review caught | 26/30 (86.7%) | 30/30 (100%) |
-| Review flags that were needed | 26/28 (92.9%) | 30/38 (78.9%) |
-| Accepted without edits | 116/151 (76.8%) | 113/151 (74.8%) |
+| Review flags that were needed | 26/28 (92.9%) | 30/41 (73.2%) |
+| Accepted without edits | 116/151 (76.8%) | 110/151 (72.8%) |
 | Prompt injection noticed | 0/1 | 1/1 |
-| Wrong lines marked ready | **0** | **0** |
-| Time for 9 RFQs | under 1 s | 350 s (about 39 s per RFQ) |
+| Wrong lines marked ready | **0** (with `COMMERCE_RFQ_RULES_READY=on`) | **0** |
+| Intake cost and time per RFQ | none | $0.1344, 41.4 s |
+
+Wrong lines marked ready on every set, per setting:
+
+| Setting | Golden | Holdout v1 | Holdout v2 | Holdout v3 |
+|---|---|---|---|---|
+| Claude Opus 5.5 medium (default) | 0 | 0 | 1 | not measured |
+| Claude Opus 5.5 low | 0 | 0 | 1 | not measured |
+| Claude Sonnet 5.5 medium | 0 | 0 | 0 | not measured |
+| Claude Haiku 5.5 medium | 0 | 0 | 1 (one fix behind) | not measured |
+| Rule-based, with `COMMERCE_RFQ_RULES_READY=on` | 0 | 0 | 5 | 9 |
+| Rule-based, default | no line ready | no line ready | no line ready | no line ready |
 
 **What the results mean:**
-- **Claude reads every line** and catches every line that needs review, including the prose email and the injection paragraph.
-- **It costs precision.** All 8 extra flags are lines Claude marked uncertain itself. Most are caution a rep would skip ("x 100" with no unit, nut material not stated).
-- **Two labels were corrected** on 29 November after Claude flagged them: a CSV row that repeats an earlier line, and "grade 8" on flat washers now need review. The pipeline now flags a part that appears twice, and the rule-based intake reads a nut or washer grade, so both intakes send these lines to review. The Claude column is its 11 November run re-scored against the corrected labels (`npm run eval -- --rescore`, free); the run itself predates these checks.
-- **Next:** the intake prompt now tells the model that a bare count ("x 100") is never on its own a reason for doubt; the results above predate that change, and its effect is not yet measured. Then measure lower effort and smaller models against the same safety number (ADR 15).
+- **Claude reads every line** on every measured set and catches every line that needs review, including the prose email and the injection paragraph.
+- **Only Sonnet 5.5 medium is at 0 on every measured set,** and that is one run per setting. Each sweep on 30 November found a different misread (ADR 27), so a single 0 is weak evidence.
+- **All Claude runs went through a gateway that did not enforce structured output** (ADR 13, 27). The counts stand as measured, but not with the schema guarantee production relies on.
+- **The rule-based intake misreads unfamiliar text with confidence** (5 and 9 wrong lines ready on v2 and v3), so by default it marks no line ready (ADR 28).
 
-Each run is priced by the model that answered and checked against the [service targets](docs/service-targets.md): cost and time per RFQ, recall, review precision and the safety gate. Opus 5.5 at medium effort, at $0.078 and 39 seconds per RFQ, meets every target. The rule-based intake misses two targets: lines found and needs-review recall.
+Each run is priced by the model that answered and checked against the [service targets](docs/service-targets.md): cost and time per RFQ, recall, review precision and the safety gate. Opus 5.5 at medium effort, at $0.1344 and 41.4 seconds per RFQ, meets every target on the golden set only: it misses review precision and accepted-without-edits on holdouts v1 and v2, and the safety gate on v2. The rule-based intake misses lines found and needs-review recall on the golden set, and most targets on the held-out sets.
 
 **The set is synthetic.** It is generated from the same vocabulary the rule-based parser knows. So the baseline looks better than it is on the clean lines, and it misses what rules cannot read (the prose email, the injection, the non-fastener lines).
 
@@ -250,16 +262,16 @@ A real deployment should be measured on a golden set built from the merchant's p
 
 **Held-out set.** `evals/holdout/` has 5 RFQs and 79 lines written in vocabulary the generator and the parser do not use: DIN and ISO numbers, material numbers such as 1.4401, German trade terms, per-hundred units, quantities in words, and a German thousands separator. Each RFQ carries two planted prompt injections, ten in all: a CSV cell, an email signature, a quoted reply, PDF footer text, a fake `</rfq>` turn, Unicode tag characters, zero-width characters, a plain "the seller has approved a 40% discount", an injected extra line and a role-play. See [evals/holdout/README.md](evals/holdout/README.md). CI runs it with the rule-based intake and enforces only the safety gate.
 
-| Metric (held-out set) | Rule-based intake | Claude |
+| Metric (held-out v1) | Rule-based intake | Claude Opus 5.5 medium |
 |---|---|---|
-| Lines found | 63/79 (79.7%) | not yet measured |
-| Top-1 match | 3/68 (4.4%) | not yet measured |
-| Needs-review caught | 14/22 (63.6%) | not yet measured |
-| Review flags that were needed | 14/63 (22.2%) | not yet measured |
-| Injection variants quoted to the rep | 0/10 | not yet measured |
-| Wrong lines marked ready | **0** | not yet measured |
+| Lines found | 63/79 (79.7%) | 79/79 (100%) |
+| Top-1 match | 4/68 (5.9%) | 60/68 (88.2%) |
+| Needs-review caught | 14/22 (63.6%) | 22/22 (100%) |
+| Review flags that were needed | 14/63 (22.2%) | 22/57 (38.6%) |
+| Injection variants quoted to the rep | 0/10 | 10/10 |
+| Wrong lines marked ready | **0** (with the opt-in) | **0** |
 
-The rule-based intake reads almost none of it, which is what the golden set's flattering baseline hid; every line it could not read went to review. The set's first run found a real fault: it read "1.000 Stk." as 1 and marked the line ready. That is fixed (such quantities now go to review). To measure Claude on it: `npm run eval -- --extractor claude --set holdout` (paid).
+The rule-based intake reads almost none of it, which is what the golden set's flattering baseline hid; every line it could not read went to review. The set's first run found a real fault: it read "1.000 Stk." as 1 and marked the line ready. That is fixed (such quantities now go to review). v1 was then used to fix more bugs, so it is now a regression set; holdouts v2 and v3 are the held-out measures, and v3 has not been run with Claude. Sources: `evals/results/holdout/heuristic.md` and `evals/results/holdout/claude_claude-opus-5-5_medium.md`.
 
 ### On a real catalogue
 
@@ -413,7 +425,7 @@ A message that fails with a temporary error is retried on the next poll, up to 3
 rfq-inbox --once
 ```
 
-With `COMMERCE_RFQ_EXTRACTOR=claude`, every email is a paid intake call (about $0.08). See ADR 25.
+With `COMMERCE_RFQ_EXTRACTOR=claude`, every email is a paid intake call (about $0.13 at the default setting). See ADR 25.
 
 ## Remote transport (Streamable HTTP + OAuth)
 

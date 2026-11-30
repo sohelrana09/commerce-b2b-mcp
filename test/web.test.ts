@@ -106,7 +106,8 @@ describe("RFQ web page", () => {
   });
 
   it("reviews an upload, applies a rep's decision, previews and saves a draft", async () => {
-    const { base, audit } = await start();
+    // Opted in, so the rule-based intake's lines can be ready without a rep confirming each one (ADR 28).
+    const { base, audit } = await start({ COMMERCE_RFQ_RULES_READY: "on" });
     const b = browser(base);
     await b.signIn(SAM);
     const up = await b.upload("RFQ from Harbour", golden("rfq-01-email.txt"));
@@ -213,6 +214,7 @@ describe("negotiation on the web page", () => {
     const { base } = await start({
       COMMERCE_TOOLS_ENABLED:
         "search_parts,check_availability,get_customer_price,get_company_context,draft_negotiable_quote,list_negotiable_quotes,get_negotiable_quote,submit_negotiable_quote",
+      COMMERCE_RFQ_RULES_READY: "on",
     });
     const b = browser(base);
     await b.signIn(JANE);

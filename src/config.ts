@@ -37,6 +37,11 @@ export interface RfqConfig {
   effort?: (typeof RFQ_EFFORTS)[number];
   /** What reads the RFQ when Claude intake times out, is down or is cut off (ADR 26). Default "heuristic". */
   fallback: "heuristic" | "off";
+  /**
+   * Whether the rule-based intake alone may mark lines ready (COMMERCE_RFQ_RULES_READY=on, ADR 28). Default false:
+   * every line of a rule-based-only run goes to review.
+   */
+  rulesReady: boolean;
   /** How long saved reviews are kept (web page and inbox). */
   retentionDays: number;
   /** JSONL file for rep corrections from the web page. Unset: corrections are not recorded. */
@@ -318,6 +323,13 @@ export function loadInbox(env: NodeJS.ProcessEnv): InboxConfig {
   };
 }
 
+/** COMMERCE_RFQ_RULES_READY: "on" lets the rule-based intake alone mark lines ready (ADR 28); "off" (default) does not. */
+export function rulesReadySetting(env: NodeJS.ProcessEnv): boolean {
+  const raw = env.COMMERCE_RFQ_RULES_READY ?? "off";
+  if (raw !== "on" && raw !== "off") throw new Error(`COMMERCE_RFQ_RULES_READY must be "on" or "off", got "${raw}"`);
+  return raw === "on";
+}
+
 export function loadRfqConfig(env: NodeJS.ProcessEnv): RfqConfig {
   const extractor = env.COMMERCE_RFQ_EXTRACTOR ?? "heuristic";
   if (extractor !== "heuristic" && extractor !== "claude") {
@@ -334,6 +346,7 @@ export function loadRfqConfig(env: NodeJS.ProcessEnv): RfqConfig {
   return {
     extractor,
     fallback,
+    rulesReady: rulesReadySetting(env),
     ...(model ? { model } : {}),
     ...(effort ? { effort: effort as NonNullable<RfqConfig["effort"]> } : {}),
     retentionDays: intSetting("COMMERCE_RFQ_RETENTION_DAYS", env.COMMERCE_RFQ_RETENTION_DAYS, 14, 1, 365),

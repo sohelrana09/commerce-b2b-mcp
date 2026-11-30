@@ -45,6 +45,10 @@ const HELP = `commerce-b2b-mcp demo: see the RFQ quote assistant work, with no A
 
 Everything runs against the built-in mock store. Nothing is saved and nothing is sent anywhere.`;
 
+/** Printed on every demo run, and checked by CI, so nobody mistakes the demo's ready lines for the server's default. */
+export const RULES_READY_NOTE =
+  "COMMERCE_RFQ_RULES_READY=on for this demo: the rule-based intake alone marks lines ready. A server does not by default (ADR 28).";
+
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const bold = (s: string) => (tty ? `\x1b[1m${s}\x1b[0m` : s);
 const dim = (s: string) => (tty ? `\x1b[2m${s}\x1b[0m` : s);
@@ -102,6 +106,7 @@ export async function runDemo(args: string[]): Promise<void> {
 
   console.log(bold("commerce-b2b-mcp demo"));
   console.log(dim("Mock store, buyer: Harbour Marine Engineering. Rule-based intake. No API key, nothing saved."));
+  console.log(yellow(RULES_READY_NOTE));
 
   step(1, "An RFQ arrives");
   console.log(indent(doc.text.trim()));
@@ -109,7 +114,8 @@ export async function runDemo(args: string[]): Promise<void> {
   step(2, "The assistant reads it, matches each line, and checks stock and the company's price");
   const tools = await inProcessTools();
   try {
-    const review = await reviewRfq(doc, new HeuristicExtractor(), tools);
+    // The demo opts in (ADR 28) so it can show lines going into a draft without a key. A server does not by default.
+    const review = await reviewRfq(doc, new HeuristicExtractor(), tools, { rulesReady: true });
     console.log(renderForTerminal(review));
 
     step(3, "A draft negotiable quote is proposed for a person to approve");

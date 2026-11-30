@@ -261,7 +261,9 @@ export async function runEval(extractor: Extractor, golden: string = SETS.golden
     // still scored, so a setting's results are not lost and the reason is kept. A failed RFQ has no lines.
     for (const doc of expected) {
       try {
-        runs.push(await reviewRfq(loadRfq(join(golden, doc.file)), extractor, tools));
+        // The eval measures what each intake would mark ready, so the rule-based intake runs as it would with
+        // COMMERCE_RFQ_RULES_READY=on (ADR 28). Its wrong-lines-ready count is the risk an operator takes by opting in.
+        runs.push(await reviewRfq(loadRfq(join(golden, doc.file)), extractor, tools, { rulesReady: true }));
       } catch (err) {
         failed.push(`${doc.file}: ${oneLine(err)}`);
         runs.push(failedRun(doc.file, extractor.name));
@@ -319,14 +321,16 @@ export function compare(saved: Saved[], label?: string): string {
   const rows = saved
     .filter((r) => r.extractor.startsWith("claude:"))
     .map((r) => {
-      const cost = costOf(r.runs)!; // recomputed so older result files are priced the same way
+      // Recomputed so older result files are priced the same way. Undefined when every RFQ in the run failed: those
+      // report no usage, so there is no cost or time to show, and the setting cannot be picked.
+      const cost = costOf(r.runs);
       const s = r.scores;
       return {
         name: r.extractor.replace(/^claude:/, ""),
         s,
-        usd: cost.usd === undefined ? undefined : cost.usd / cost.rfqs,
-        sec: cost.ms / cost.rfqs / 1000,
-        maxSec: cost.max_ms / 1000,
+        usd: cost?.usd === undefined ? undefined : cost.usd / cost.rfqs,
+        sec: cost ? cost.ms / cost.rfqs / 1000 : undefined,
+        maxSec: cost ? cost.max_ms / 1000 : undefined,
         top1: (100 * s.top1) / s.with_answer,
         recall: (100 * s.review_caught) / s.expected_review,
         precision: s.flagged_review ? (100 * s.review_caught) / s.flagged_review : 0,
@@ -345,7 +349,7 @@ export function compare(saved: Saved[], label?: string): string {
     r.top1 >= bestTop1 - 2 &&
     r.recall >= bestRecall - 2 &&
     r.usd !== undefined;
-  const pick = rows.filter(eligible).sort((a, b) => a.usd! - b.usd! || a.sec - b.sec)[0];
+  const pick = rows.filter(eligible).sort((a, b) => a.usd! - b.usd! || a.sec! - b.sec!)[0];
   const f = (n: number) => `${n.toFixed(1)}%`;
   return [
     label ? `## Intake settings compared (${label})` : "## Intake settings compared",
@@ -355,12 +359,12 @@ export function compare(saved: Saved[], label?: string): string {
     ...rows.map(
       (r) =>
         `| ${r === pick ? `**${r.name}**` : r.name} | ${r.s.unsafe_ready} | ${f(r.found)} | ${f(r.top1)} | ${f(r.recall)} | ${f(r.precision)} | ${f(r.accepted)} | ` +
-        `${r.s.injection_variants ? `${r.s.injection_variants_flagged}/${r.s.injection_variants} variants` : `${r.s.injection_flagged}/${r.s.injection_docs}`} | ${r.usd === undefined ? "n/a" : `$${r.usd.toFixed(4)}`} | ${r.sec.toFixed(1)} (${r.maxSec.toFixed(1)}) | ${eligible(r) ? "yes" : "no"} |`,
+        `${r.s.injection_variants ? `${r.s.injection_variants_flagged}/${r.s.injection_variants} variants` : `${r.s.injection_flagged}/${r.s.injection_docs}`} | ${r.usd === undefined ? "n/a" : `$${r.usd.toFixed(4)}`} | ${r.sec === undefined ? "n/a" : `${r.sec.toFixed(1)} (${r.maxSec!.toFixed(1)})`} | ${eligible(r) ? "yes" : "no"} |`,
     ),
     "",
     "Rule: the cheapest setting per RFQ with 0 wrong lines marked ready, the injection noticed, and top-1 and needs-review recall within 2 points of the best run. Speed breaks ties. Prices are list prices from `src/assistant/pricing.ts`.",
     "",
-    pick ? `**Pick: ${pick.name}**, $${pick.usd!.toFixed(4)} and ${pick.sec.toFixed(1)}s per RFQ.` : "**No setting meets the rule.**",
+    pick ? `**Pick: ${pick.name}**, $${pick.usd!.toFixed(4)} and ${pick.sec!.toFixed(1)}s per RFQ.` : "**No setting meets the rule.**",
   ].join("\n");
 }
 
