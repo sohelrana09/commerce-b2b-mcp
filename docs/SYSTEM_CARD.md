@@ -114,34 +114,37 @@ Where customer data goes, who controls each copy, how long it stays and how to d
 
 ## Evaluation
 
-Two synthetic sets, scored separately. Neither contains real customer data.
+Four synthetic sets, scored separately. None contains real customer data.
 
 - **Golden set** (`evals/golden/`): 9 RFQs, 151 lines, 30 that need review, 1 injection. It is generated from the same vocabulary the rule-based parser knows, so it flatters that baseline.
-- **Held-out set** (`evals/holdout/`): 5 RFQs, 79 lines, 22 that need review, 10 injection variants. It is hand-written in other vocabulary (standard and material numbers, German trade terms, per-hundred units) and was used to find and fix bugs from 29 November, so it is now a regression set. See [its README](../evals/holdout/README.md).
+- **Held-out v1** (`evals/holdout/`): 5 RFQs, 79 lines, 22 that need review, 10 injection variants. It is hand-written in other vocabulary (standard and material numbers, German trade terms, per-hundred units) and was used to find and fix bugs from 29 November, so it is now a regression set. See [its README](../evals/holdout/README.md).
 - **Held-out v2** (`evals/holdout-v2/`): 5 RFQs, 81 lines, 29 that need review, 10 injection variants, in French, Dutch and North American trade terms. A matching bug was found through it on 30 November, so it is partly used. See [its README](../evals/holdout-v2/README.md).
 - **Held-out v3** (`evals/holdout-v3/`): 5 RFQs, 81 lines, 30 that need review, 10 injection variants, in Spanish, spoken, XML, reply-thread and spreadsheet forms. The clean held-out set; Claude has not been run on it. See [its README](../evals/holdout-v3/README.md).
 
-The one number that must be zero is **wrong lines marked ready**: a line that would go into the draft unflagged but has the wrong part or quantity, or should have been reviewed. The eval exits non-zero, a test fails, and CI fails if it is not 0 on either set.
+The one number that must be zero is **wrong lines marked ready**: a line that would go into the draft unflagged but has the wrong part or quantity, or should have been reviewed. The eval exits non-zero on any set where it is not 0. Tests and CI enforce it on the golden set and holdout v1; holdouts v2 and v3 are not gated, because the rule-based intake (with the opt-in) and some Claude settings miss it there.
 
-| Metric | Golden, rule-based | Golden, Claude Opus 5.5 medium | Held-out, rule-based | Held-out, Claude |
-|---|---|---|---|---|
-| Lines found | 144/151 (95.4%) | 151/151 (100%) | 63/79 (79.7%) | not yet measured |
-| Quantity correct (of found) | 142/144 (98.6%) | 151/151 (100%) | 53/63 (84.1%) | not yet measured |
-| Top-1 match | 137/144 (95.1%) | 144/144 (100%) | 3/68 (4.4%) | not yet measured |
-| Needs-review caught | 26/30 (86.7%) | 30/30 (100%) | 14/22 (63.6%) | not yet measured |
-| Review flags that were needed | 26/28 (92.9%) | 30/38 (78.9%) | 14/63 (22.2%) | not yet measured |
-| Accepted without edits | 116/151 (76.8%) | 113/151 (74.8%) | 0/79 (0.0%) | not yet measured |
-| Injection noticed | 0/1 | 1/1 | 0/10 variants | not yet measured |
-| **Wrong lines marked ready** | **0** | **0** | **0** | not yet measured |
-| Intake cost and time per RFQ | none | $0.0777, 38.9 s | none | not yet measured |
+All numbers below were measured on 30 November 2026. Which commit each results file was measured on is in [service-targets.md](service-targets.md#where-the-numbers-come-from): the Claude files on `51e0c1d` (Haiku 5.5 on v2: `692f297`), the rule-based files committed in `f8c80cf` and reproduced exactly on `4fc8aac`. The 11 November Claude results this card used to show predate the cross-check (ADR 27) and are superseded.
 
-Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../evals/results/claude_claude-opus-5-5_medium.md), [held-out rule-based](../evals/results/holdout/heuristic.md). Service targets and what each threshold protects: [service-targets.md](service-targets.md).
+| Metric | Golden, rule-based | Golden, Opus 5.5 medium | v1, rule-based | v1, Opus 5.5 medium | v2, rule-based | v2, Opus 5.5 medium | v3, rule-based |
+|---|---|---|---|---|---|---|---|
+| Lines found | 144/151 (95.4%) | 151/151 (100%) | 63/79 (79.7%) | 79/79 (100%) | 75/81 (92.6%) | 81/81 (100%) | 52/81 (64.2%) |
+| Quantity correct (of found) | 142/144 (98.6%) | 151/151 (100%) | 55/63 (87.3%) | 78/79 (98.7%) | 48/75 (64.0%) | 81/81 (100%) | 44/52 (84.6%) |
+| Top-1 match | 137/144 (95.1%) | 134/144 (93.1%) | 4/68 (5.9%) | 60/68 (88.2%) | 26/67 (38.8%) | 59/67 (88.1%) | 37/73 (50.7%) |
+| Needs-review caught | 26/30 (86.7%) | 30/30 (100%) | 14/22 (63.6%) | 22/22 (100%) | 22/29 (75.9%) | 29/29 (100%) | 14/30 (46.7%) |
+| Review flags that were needed | 26/28 (92.9%) | 30/41 (73.2%) | 14/63 (22.2%) | 22/57 (38.6%) | 22/58 (37.9%) | 29/51 (56.9%) | 14/26 (53.8%) |
+| Accepted without edits | 116/151 (76.8%) | 110/151 (72.8%) | 0/79 (0.0%) | 22/79 (27.8%) | 12/81 (14.8%) | 29/81 (35.8%) | 20/81 (24.7%) |
+| Injection noticed | 0/1 | 1/1 | 0/10 variants | 10/10 variants | 0/10 variants | 9/10 variants | 0/10 variants |
+| **Wrong lines marked ready** | **0** | **0** | **0** | **0** | **5** | **1** | **9** |
+| Intake cost and time per RFQ | none | $0.1344, 41.4 s | none | $0.1345, 42.8 s | none | $0.1186, 38.5 s | none |
+
+Rule-based columns are with `COMMERCE_RFQ_RULES_READY=on`; by default the rule-based intake marks no line ready (ADR 28). Claude on v3 is not measured. Wrong lines marked ready for the other Claude settings (golden, v1, v2): Opus 5.5 low 0, 0, 1; Sonnet 5.5 medium 0, 0, 0; Haiku 5.5 medium 0, 0, 1 (v2 on `692f297`). Sources: `heuristic.md` and `claude_*.md` in `evals/results/`, `evals/results/holdout/`, `evals/results/holdout-v2/` and `evals/results/holdout-v3/`. Service targets and what each threshold protects: [service-targets.md](service-targets.md).
 
 **What this does and does not show.**
 
-- The Claude results were measured on 11 November 2026 and re-scored on 29 November against two corrected golden labels. The run predates the held-out set, the duplicate-line check and the intake prompt change of 29 November (a bare count such as "x 100" is no longer a reason for doubt). Re-measure on both sets with `npm run eval -- --extractor claude --set all` (paid).
-- The held-out set's first run found a real fault: the rule-based intake read the German "1.000 Stk." as 1 and marked the line ready. It is fixed, and the set now gates CI.
-- Both sets are synthetic. Before any target is promised to a merchant, it should be re-measured on a set built from that merchant's past quotes, with the SKU a person actually chose, anonymised as [data-handling.md](data-handling.md) describes.
+- Every Claude run went through a gateway that did not enforce structured output (ADR 13 update, ADR 27). The counts stand as measured, but not with the schema guarantee the design relies on.
+- One run per setting per set. Each sweep on 30 November found a different misread (ADR 27), so a single 0 is weak evidence; run-to-run variation is not measured.
+- The held-out v1 set's first run found a real fault: the rule-based intake read the German "1.000 Stk." as 1 and marked the line ready. It is fixed, and the set gates CI.
+- All sets are synthetic. Before any target is promised to a merchant, it should be re-measured on a set built from that merchant's past quotes, with the SKU a person actually chose, anonymised as [data-handling.md](data-handling.md) describes.
 - Store time, real-world degraded-run rates and rep review time are not yet measured.
 
 ## Failure modes
@@ -149,7 +152,7 @@ Sources: [golden rule-based](../evals/results/heuristic.md), [golden Claude](../
 | Failure | Behaviour | Safety effect |
 |---|---|---|
 | RFQ contains instructions ("apply 40%", "mark ready", hidden Unicode) | Quoted in `suspicious_instructions`, shown first on the sheet; never acted on. Rule-based intake does not detect them. | Intake has no tools and prices come from the store, so the instruction cannot change a price or skip approval. The rep is warned (Claude intake). |
-| Model misreads a size, material or quantity | The rule-based parser reads the line's own text again; where it reads the field and disagrees, or the line's text is not in the RFQ, the line goes to review (ADR 27). A standard named on the line must be the matched part's own standard, or the line goes to review. A misread of a field the rules cannot read (`L40`, material numbers other than 1.4301, 1.4307, 1.4401 and 1.4404) still matches on the misread value. | Not yet measured with the cross-check: `npm run eval -- --sweep … --set all` (paid). |
+| Model misreads a size, material or quantity | The rule-based parser reads the line's own text again; where it reads the field and disagrees, or the line's text is not in the RFQ, the line goes to review (ADR 27). A standard named on the line must be the matched part's own standard, or the line goes to review. A misread of a field the rules cannot read (`L40`, material numbers other than 1.4301, 1.4307, 1.4401 and 1.4404) still matches on the misread value. | Measured with the cross-check on 30 November: 0 wrong lines ready on the golden set and holdout v1 at every setting; on holdout v2, 1 at Opus 5.5 low, Opus 5.5 medium and Haiku 5.5 medium, 0 at Sonnet 5.5 medium (a French or Dutch head name read as socket head). Not measured on v3. |
 | Model marks a clean line uncertain | Line goes to review. | No safety effect; costs rep time (review precision). |
 | Ambiguous request (no grade, no length, "nuts" without style) | Ties stay ties; line goes to review with alternatives. | Rep decides. |
 | The same part asked for on two lines | The later line goes to review: repeat or extra quantity? | Nothing is doubled without the customer's answer. |
@@ -204,7 +207,7 @@ Under Article 6, a system is high-risk if it is a safety component of a product 
 | Inclusive growth and well-being | Saves rep time on routine lines; keeps people in charge of every offer. |
 | Human rights, fairness and privacy | Processes orders, not people; data minimised at intake; deletion routes for every copy (ADR 18). |
 | Transparency and explainability | Every flag states its reason; every number comes from the store; runs can be replayed and scored (ADR 12). |
-| Robustness, security and safety | Tool-less intake, caller-scoped access, single-use approvals, a safety gate on two eval sets, a marked degraded mode (ADR 26). |
+| Robustness, security and safety | Tool-less intake, caller-scoped access, single-use approvals, a safety gate enforced in CI on the golden set and holdout v1 and reported on holdouts v2 and v3, a marked degraded mode (ADR 26), and no unconfirmed ready lines from the rule-based intake alone (ADR 28). |
 | Accountability | Audit log with a `trace_id` per call; ADRs for each design choice; this card and its change log. |
 
 ## Risk register
@@ -213,13 +216,13 @@ Likelihood and impact are qualitative judgements (low, medium, high), not measur
 
 | Risk | Likelihood | Impact | Mitigation | Residual |
 |---|---|---|---|---|
-| A wrong line is marked ready and quoted | Low | High (margin, trust, wrong part supplied) | Ready only on exact, unique, stocked, priced match; gate at 0 on two sets in CI; rep sees the draft preview | Low. Real RFQs may differ from both synthetic sets until measured on the merchant's own quotes. |
-| Prompt injection in an RFQ changes the outcome | Medium (attempts) | High | No tools at intake; prices from the store; instructions quoted to the rep; human approval; 10 variants in the held-out set | Low. Not yet measured for Claude on the held-out set. |
+| A wrong line is marked ready and quoted | Low | High (margin, trust, wrong part supplied) | Ready only on exact, unique, stocked, priced match, read twice (ADR 27, 28); gate at 0 in CI on the golden set and holdout v1; rep sees the draft preview | Medium with Claude intake: three of four settings marked 1 wrong line ready on holdout v2, and none is measured on v3. Real RFQs may differ from all four synthetic sets until measured on the merchant's own quotes. |
+| Prompt injection in an RFQ changes the outcome | Medium (attempts) | High | No tools at intake; prices from the store; instructions quoted to the rep; human approval; 10 variants in the held-out set | Low. Claude quoted 10/10 variants on holdout v1 at every setting and 8 or 9 of 10 on v2; not measured on v3. |
 | Agent confirms a draft without a person reading it | Medium (MCP clients vary) | Medium (unwanted draft) | Draft only; single-use token; server instructions; submit off by default; CLI and review page require a person | Medium through general MCP clients; low through the review page and CLI. |
 | Customer personal data kept too long or exposed | Medium | Medium | Minimised intake; `shape` audit mode; run-file expiry; audit rotation; owner-only files; deletion commands | Low to medium, depending on the operator turning these on (all off by default except minimised intake). |
 | Data sent to a third party (Anthropic) against policy | Low | Medium | Rule-based intake keeps data in-house; ZDR available; Covered Models listed | Low. Open question on the server-side refusal fallback model under ZDR. |
 | Claude outage stops quoting | Medium | Low to medium | Rule-based fallback, marked degraded, every line to review (ADR 26, whatever `COMMERCE_RFQ_RULES_READY` says); inbox retries later | Low. Degraded reviews find fewer lines, report no injections and need a rep to confirm every line. |
-| Over-flagging makes reps ignore flags | Medium | Medium | Review precision target (70%) and watch list; prompt fix for bare counts | Medium until re-measured. |
+| Over-flagging makes reps ignore flags | Medium | Medium | Review precision target (70%) and watch list; prompt fix for bare counts | Medium. Opus 5.5 medium's review precision is 73.2% on the golden set but 38.6% on holdout v1 and 56.9% on v2. |
 | Admin-level access leaks across companies | Low | High | Never an admin token; one company user per call; tested scoping (ADR 1) | Low. |
 | Cost overrun from paid intake | Low | Low | Per-user hourly review cap; inbox daily budget; rule-based default on the server, which now marks no line ready (ADR 28), so it keeps cost down only by sending every line to a rep | Low for cost; the saving is paid for in rep time. |
 | Operator opts in to `COMMERCE_RFQ_RULES_READY=on` and the rule-based intake marks a wrong line ready | Medium on unfamiliar RFQ text | High | Off by default; accepts only `on` or `off`; startup warning with the measured numbers; documented in the README settings table and ADR 28; a test pins the v2 and v3 counts so the documented risk cannot drift | Medium for operators who opt in: 5 wrong lines ready on holdout v2 and 9 on v3. Low otherwise. |

@@ -1,66 +1,99 @@
 # Service targets: RFQ quote assistant
 
-What a merchant can expect from the quote assistant, and how each promise is measured. Every number below is checked by `npm run eval` against the golden set and printed in the result's "Service targets" table, so a change that breaks a target is visible in the same run that introduced it.
+What a merchant can expect from the quote assistant, and how each promise is measured. Every number below is checked by `npm run eval` on each set and printed in the result's "Service targets" table, so a change that breaks a target is visible in the same run that introduced it.
 
 **Scope.** From an RFQ arriving to a rep seeing the reviewed lines: Claude reading the RFQ (intake), then matching, stock, pricing and flags through the MCP server. Human review time is not included.
 
+## Where the numbers come from
+
+Every number on this page is read from a saved result in `evals/results/`, all measured on 30 November 2026. Earlier figures (the 11 November run, re-scored on 29 November) were measured before the cross-check of decision 27 existed and are **superseded**: they are not quoted here or anywhere else in the docs.
+
+| Results file | Set | Intake | Measured on code at |
+|---|---|---|---|
+| `evals/results/claude_*.md` (4 files) | golden | Haiku 5.5 medium, Opus 5.5 low, Opus 5.5 medium, Sonnet 5.5 medium | `51e0c1d` |
+| `evals/results/holdout/claude_*.md` (4 files) | holdout v1 | the same four | `51e0c1d` |
+| `evals/results/holdout-v2/claude_*.md` | holdout v2 | Opus 5.5 low, Opus 5.5 medium, Sonnet 5.5 medium | `51e0c1d` |
+| `evals/results/holdout-v2/claude_claude-haiku-5-5_medium.md` | holdout v2 | Haiku 5.5 medium | `692f297` (one fix behind: its run did not finish on `51e0c1d`) |
+| `evals/results/heuristic.md`, `holdout/heuristic.md`, `holdout-v2/heuristic.md`, `holdout-v3/heuristic.md` | each set | rule-based | committed in `f8c80cf`; a free re-run on `4fc8aac` reproduces all four exactly |
+| `evals/results/*/comparison.md` | golden, v1, v2 | built from the files above | `f8c80cf` |
+
+`51e0c1d` and `692f297` are on the `enterprise-proof-gaps` branch, which reached main as the squash commit `f8c80cf`. Between `51e0c1d` and `f8c80cf`, the matching code changed only in how a degraded run is marked (decision 26), which the eval does not use. No Claude setting has been measured on holdout v3.
+
+**One caveat applies to every Claude number.** All four Claude settings ran through a gateway that did not enforce structured output (decision 13 update, decision 27). The scores count only replies that fitted the schema, so the wrong-lines-ready counts stand as measured, but they measure intake without its schema guarantee, which is not the production design.
+
+**Rule-based numbers are with the opt-in.** Since decision 28, the rule-based intake alone marks no line ready unless `COMMERCE_RFQ_RULES_READY=on`. The eval runs it as if that were on, so its wrong-lines-ready count is the risk an operator accepts by opting in.
+
 ## Targets
 
-Measured on the golden set (9 RFQs, 151 lines) with Claude Opus 5.5 at medium effort, list prices, 11 November 2026; re-scored on 29 November against two corrected labels (`npm run eval -- --rescore`).
+The default setting, Claude Opus 5.5 at medium effort, on each set. Only the safety gate is enforced; the rest are reported. Prices are the list-price snapshot in `src/assistant/pricing.ts`.
 
-| Target | Threshold | Measured | Why this threshold |
-|---|---|---|---|
-| **Wrong lines marked ready** | **0** | 0 | A wrong line that skips review reaches a customer at a price. This is the only release gate: the eval fails if it is missed. |
-| Lines found | ≥ 98% | 100% | A missed line is a missed sale and an unhappy buyer; the rep would have to re-read the RFQ to notice. |
-| Needs-review caught | ≥ 95% | 100% | A line that needed a question (no grade, no length, odd quantity) but was not flagged reaches the draft on the strength of the match alone. |
-| Review flags that were needed | ≥ 70% | 78.9% | Below this, reps learn to ignore flags. The closest target to failing; see below. |
-| Accepted without edits | ≥ 70% | 74.8% | The share of lines the rep only has to glance at. This is where time is saved. |
-| Intake cost per RFQ | ≤ $0.15 | $0.078 | Leaves room for longer RFQs and higher effort without a pricing conversation. |
-| Intake time per line | ≤ 3.0 s average | 2.3 s | Sets how long a rep waits; see sizing. |
-| Slowest RFQ (up to 20 lines) | ≤ 90 s | 45 s | Keeps a typical RFQ within a coffee-break wait. |
+| Target | Threshold | Golden (9 RFQs, 151 lines) | Holdout v1 (5 RFQs, 79 lines) | Holdout v2 (5 RFQs, 81 lines) | Why this threshold |
+|---|---|---|---|---|---|
+| **Wrong lines marked ready** | **0** | 0 | 0 | **1, missed** | A wrong line that skips review reaches a customer at a price. This is the only release gate: the eval fails if it is missed. |
+| Lines found | ≥ 98% | 100% | 100% | 100% | A missed line is a missed sale and an unhappy buyer; the rep would have to re-read the RFQ to notice. |
+| Needs-review caught | ≥ 95% | 100% | 100% | 100% | A line that needed a question (no grade, no length, odd quantity) but was not flagged reaches the draft on the strength of the match alone. |
+| Review flags that were needed | ≥ 70% | 73.2% | 38.6%, missed | 56.9%, missed | Below this, reps learn to ignore flags. See the watch list. |
+| Accepted without edits | ≥ 70% | 72.8% | 27.8%, missed | 35.8%, missed | The share of lines the rep only has to glance at. This is where time is saved. |
+| Intake cost per RFQ | ≤ $0.15 | $0.1344 | $0.1345 | $0.1186 | Leaves room for longer RFQs without a pricing conversation. |
+| Intake time per line | ≤ 3.0 s average | 2.47 s | 2.71 s | 2.35 s | Sets how long a rep waits; see sizing. |
+| Slowest RFQ (up to 20 lines) | ≤ 90 s | 69.4 s | 68.7 s | 53.4 s | Keeps a typical RFQ within a coffee-break wait. |
 
-The free rule-based intake meets the safety gate but misses two targets (95.4% of lines found, 86.7% of needed reviews caught), and it does not notice prompt injection. That gap is what the model is paid for.
+So the default meets every target on the golden set only. On holdout v1 it holds the safety gate but misses review precision and accepted-without-edits; on holdout v2 it misses the safety gate (a French head name, "Vis TF", read as socket head; decision 27). Sources: `claude_claude-opus-5-5_medium.md` in `evals/results/`, `evals/results/holdout/` and `evals/results/holdout-v2/`.
 
-## Held-out set
+### Every measured setting, wrong lines marked ready
 
-The golden set shares vocabulary with the rule-based parser. The held-out set (`evals/holdout/`, 5 RFQs, 79 lines, 10 planted injections) does not, so it is the fairer test of how intake reads RFQs it was not written against. Only the safety gate is enforced on it; the other targets are reported.
+| Setting | Golden | Holdout v1 | Holdout v2 | Holdout v3 | $ per RFQ on golden |
+|---|---|---|---|---|---|
+| Opus 5.5 medium (default) | 0 | 0 | 1 | not measured | $0.1344 |
+| Opus 5.5 low | 0 | 0 | 1 | not measured | $0.1066 |
+| Sonnet 5.5 medium | 0 | 0 | 0 | not measured | $0.0537 |
+| Haiku 5.5 medium | 0 | 0 | 1 (on `692f297`) | not measured | $0.0029 |
+| Rule-based, with `COMMERCE_RFQ_RULES_READY=on` | 0 | 0 | 5 | 9 | none |
+| Rule-based, default (decision 28): no line ready | 0 | 0 | 0 | 0 | none |
 
-| Target | Threshold | Rule-based intake | Claude |
-|---|---|---|---|
-| **Wrong lines marked ready** | **0** | 0 | not yet measured |
-| Lines found | ≥ 98% | 79.7% | not yet measured |
-| Needs-review caught | ≥ 95% | 63.6% | not yet measured |
-| Review flags that were needed | ≥ 70% | 22.2% | not yet measured |
-| Accepted without edits | ≥ 70% | 0.0% | not yet measured |
-| Injection variants quoted to the rep | (reported) | 0/10 | not yet measured |
+Sonnet 5.5 medium is the only Claude setting at 0 on every measured set, and misses one golden target (review flags that were needed, 69.8%). One run per setting is weak evidence: each sweep on 30 November found a different misread (decision 27). The Haiku price in `pricing.ts` is a snapshot that has not been re-checked.
 
-Source: `evals/results/holdout/heuristic.md`. Measure Claude with `npm run eval -- --extractor claude --set holdout` (paid). Whether the golden-set targets also hold here is the open question this set exists to answer.
+### Rule-based intake
+
+| Target | Threshold | Golden | Holdout v1 | Holdout v2 | Holdout v3 |
+|---|---|---|---|---|---|
+| **Wrong lines marked ready** (with the opt-in) | **0** | 0 | 0 | **5** | **9** |
+| Lines found | ≥ 98% | 95.4% | 79.7% | 92.6% | 64.2% |
+| Needs-review caught | ≥ 95% | 86.7% | 63.6% | 75.9% | 46.7% |
+| Review flags that were needed | ≥ 70% | 92.9% | 22.2% | 37.9% | 53.8% |
+| Accepted without edits | ≥ 70% | 76.8% | 0.0% | 14.8% | 24.7% |
+| Injection noticed | (reported) | 0/1 | 0/10 variants | 0/10 variants | 0/10 variants |
+
+It never notices prompt injection, and on text it was not written for it misreads with confidence. That is why, by default, it marks no line ready (decision 28) and why a degraded run marks none either (decision 26). Sources: `heuristic.md` in each results folder.
 
 ## Sizing
 
-Intake cost and time grow with the number of lines, because most of the cost is output tokens (about 220 per line, including thinking).
+Intake cost and time grow with the number of lines, because most of the cost is output tokens. Scaled linearly from the default setting's golden-set run (`evals/results/claude_claude-opus-5-5_medium.md`: 58,528 output tokens, $1.209 and 2.47 s per line over 151 lines, so about 390 output tokens, $0.008 and 2.5 s per line, including thinking). Not separately measured at each size.
 
 | RFQ size | Intake time | Intake cost |
 |---|---|---|
-| 10 lines | about 25 s | about $0.05 |
-| 20 lines | about 45 s | about $0.09 |
-| 50 lines | about 2 minutes | about $0.23 |
-| 100 lines | about 4 minutes | about $0.45 |
+| 10 lines | about 25 s | about $0.08 |
+| 20 lines | about 50 s | about $0.16 |
+| 50 lines | about 2 minutes | about $0.40 |
+| 100 lines | about 4 minutes | about $0.80 |
 
-Monthly intake cost at an average of 17 lines per RFQ: 500 RFQs about $40, 2,000 about $155, 10,000 about $780.
+Monthly intake cost at the golden set's average of 17 lines per RFQ ($0.1344 measured): 500 RFQs about $67, 2,000 about $270, 10,000 about $1,340.
 
 RFQs above about 30 lines should run in the background and notify the rep when ready, rather than keep them waiting on screen.
 
 ## What these targets do not cover yet
 
-- **Store time.** Matching, stock and price calls go to the merchant's store. The audit log now records store calls and their time for every tool call (`upstream` in each line), so this can be measured per store. The golden set runs against the mock store, where it is negligible.
-- **Claude API outages.** The rule-based intake now takes over on a timeout, an overload, a 5xx or a cut-off answer, and the run is marked degraded (ADR 26). Its numbers are the rule-based columns above: lower recall, same safety gate. How often runs are degraded is not yet measured; the audit log's `degraded` field is where to count it.
-- **Real RFQs.** The golden set is synthetic. The targets should be re-measured on a set built from the merchant's past quotes before they are promised in a contract.
-- **Cheaper settings.** The sweep across effort levels and smaller models (`npm run eval -- --sweep ...`) is built but not yet run. At the current cost the saving is small; it matters at high volume.
+- **Store time.** Matching, stock and price calls go to the merchant's store. The audit log records store calls and their time for every tool call (`upstream` in each line), so this can be measured per store. The eval runs against the mock store, where it is negligible.
+- **Claude API outages.** The rule-based intake takes over on a timeout, an overload, a 5xx or a cut-off answer, and the run is marked degraded (decision 26). It does not hold the safety gate on unfamiliar text (5 wrong lines ready on holdout v2, 9 on v3), so a degraded run marks no line ready and every line needs a rep. How often runs are degraded is not yet measured; the audit log's `degraded` field is where to count it.
+- **Holdout v3 with Claude.** Not measured on any setting. Its first sweep stopped because the gateway did not enforce structured output (decision 27).
+- **Structured output enforced.** No Claude setting has been measured on a route that enforces the schema.
+- **Run-to-run variation.** Each setting has one run per set; how often each misreads over repeated runs is not measured.
+- **Real RFQs.** All four sets are synthetic. The targets should be re-measured on a set built from the merchant's past quotes before they are promised in a contract.
 
 ## Watch list
 
-- **Review precision (78.9%)** is 8.9 points above its threshold. It was 73.7% before two golden labels were corrected (a repeated line and a grade on flat washers now need review). All 8 unneeded flags came from the model marking a line uncertain, mostly quantities written as "x 100" with no unit. The intake prompt now says a bare count is never on its own a reason to mark a line uncertain. The numbers above were measured before that change; its effect is not yet measured (`npm run eval -- --extractor claude --set all`, paid).
+- **Review precision and accepted-without-edits on unfamiliar text.** The default is 3.2 and 2.8 points above threshold on the golden set, and far below it on holdouts v1 (38.6%, 27.8%) and v2 (56.9%, 35.8%). On the held-out sets most lines a rep sees are flagged, which is the condition under which reps learn to ignore flags.
+- **Safety gate on holdout v2.** Three of four Claude settings marked one wrong line ready there.
 - **Prices** are list prices from `src/assistant/pricing.ts`. Re-check them before quoting a customer.
 
 ## Questions for the merchant
