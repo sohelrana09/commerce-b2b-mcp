@@ -17,6 +17,7 @@ MCP server for Adobe Commerce B2B (company users, negotiable quotes) plus an RFQ
 | `npm run eval -- --extractor claude` | Golden-set eval with Claude intake | **Paid API calls** |
 | `npm run eval -- --sweep ...` | Several Claude settings in parallel | **Paid, several times over** |
 | `npm run cache-check -- --model <id>` | Two small intake requests; prints whether the system prompt is cached (ADR 15) | **Paid** (fractions of a cent on Haiku) |
+| `npm run format-check -- --model <id>` | Two small requests; prints whether structured output is enforced on the way to the model (ADR 13) | **Paid** (fractions of a cent on Haiku) |
 | `rfq-quote review <file>` | Defaults to Claude intake; pass `--extractor heuristic` for free | **Paid by default** |
 
 Before finishing any change: `npm run typecheck && npm test`. CI runs both on Node 20, 22, 24 and 26.
