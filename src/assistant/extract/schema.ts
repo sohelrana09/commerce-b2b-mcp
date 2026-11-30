@@ -40,6 +40,11 @@ export type Extraction = z.infer<typeof Extraction>;
 
 export interface Extractor {
   readonly name: string;
+  /**
+   * True when this intake is the rule-based parser that the cross-check (ADR 27) also uses, so its lines get no
+   * independent second reading. Such a run marks no line ready unless the operator opts in (ADR 28).
+   */
+  readonly singleReader?: boolean;
   extract(doc: RfqDocument): Promise<ExtractorResult>;
 }
 

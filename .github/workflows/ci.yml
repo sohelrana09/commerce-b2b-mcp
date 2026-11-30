@@ -56,6 +56,7 @@ jobs:
         run: |
           out=$(docker run --rm commerce-b2b-mcp:ci demo)
           echo "$out" | tail -n 25
+          echo "$out" | grep -q "COMMERCE_RFQ_RULES_READY=on for this demo"
           echo "$out" | grep -q "8 ready, 3 need review"
           echo "$out" | grep -q "Subtotal GBP 3161.00"
       - name: The image runs as a non-root user

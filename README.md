@@ -75,7 +75,7 @@ The demo starts the MCP server inside the same process, against the mock store, 
 2. **The assistant reads it:** it matches each line to a product, then checks stock and the company's price. 8 lines are ready, and 3 are flagged with the reason and the alternatives.
 3. **A draft quote is proposed:** the ready lines become a draft negotiable quote preview. It is not saved: saving needs the confirmation token and a person's approval.
 
-To run it on your own RFQ (`.txt`, `.eml` or `.csv`), add `--rfq my-rfq.txt`. From a clone, `npm run demo` does the same. The demo uses the free rule-based intake. [Claude intake](#evals) reads more kinds of RFQ but needs an API key.
+To run it on your own RFQ (`.txt`, `.eml` or `.csv`), add `--rfq my-rfq.txt`. From a clone, `npm run demo` does the same. The demo uses the free rule-based intake with `COMMERCE_RFQ_RULES_READY=on`, and says so in its first lines: on the mock catalogue it was written for, its own reading may mark lines ready. A server does not do that by default ([ADR 28](docs/decisions.md#28-the-rule-based-intake-alone-marks-no-line-ready)). [Claude intake](#evals) reads more kinds of RFQ but needs an API key.
 
 The animation is recorded from the real demo with [VHS](https://github.com/charmbracelet/vhs): `vhs docs/demo.tape` rebuilds it.
 
@@ -178,6 +178,7 @@ The same review is available in chat as the `review_rfq` tool. Paste the RFQ (or
 | `COMMERCE_RFQ_EXTRACTOR` | `heuristic` | `heuristic` (free, text and CSV only) or `claude` (reads PDFs and reports injected instructions; about $0.08 per RFQ, needs `ANTHROPIC_API_KEY`) |
 | `COMMERCE_RFQ_MODEL`, `COMMERCE_RFQ_EFFORT` | `claude-opus-5-5`, `medium` | Claude intake model and effort |
 | `COMMERCE_RFQ_FALLBACK` | `heuristic` | What reads the RFQ when Claude intake is down or cut off (`off` to return an error instead); the run is marked degraded |
+| `COMMERCE_RFQ_RULES_READY` | `off` | With the rule-based intake, no line is ready until a rep confirms it, because nothing reads the line a second time ([ADR 28](docs/decisions.md#28-the-rule-based-intake-alone-marks-no-line-ready)). `on` lets that intake mark lines ready on its own reading. The risk, measured: 0 wrong lines ready on the golden set and holdout v1, **5 on holdout v2 and 9 on holdout v3**. The server warns at startup when it is on. |
 
 ### How the assistant works
 
@@ -186,7 +187,7 @@ The same review is available in chat as the `review_rfq` tool. Paste the RFQ (or
 | Intake | Claude reads the RFQ (text, CSV or PDF) and returns structured lines via structured outputs: size, material, grade, finish, quantity and unit, plus an `uncertain` flag. Fields the customer did not state stay null. A rule-based extractor is the baseline and the no-API-key demo. | `src/assistant/extract/` |
 | Match | One `search_parts` call per line, with the stated attributes as hard filters. Thread and length must match exactly. Ties on score are broken by style words the customer used ("hex nut" vs "nyloc"); ties the customer's words don't settle stay ties. | `src/assistant/pipeline.ts` |
 | Check | `check_availability` and `get_customer_price` for the matched SKUs, batched. Every price and stock number comes from the store. | `pipeline.ts` |
-| Flag | 18 flag codes. A line is **ready** only when it has an exact, unique match, a confirmed quantity, stock and a price. Anything else is **review**: ambiguous stainless grade, missing length, size not stocked, imperial size, box with no pack size, implausible quantity, shortfall, partial match, non-fastener, the same part as an earlier line, a line the rule-based parser reads differently from Claude intake, a part that does not follow the standard named on the line (ADR 27), any line of a degraded run (ADR 26). | `pipeline.ts`, `extract/crosscheck.ts` |
+| Flag | 19 flag codes. A line is **ready** only when it has an exact, unique match, a confirmed quantity, stock and a price. Anything else is **review**: ambiguous stainless grade, missing length, size not stocked, imperial size, box with no pack size, implausible quantity, shortfall, partial match, non-fastener, the same part as an earlier line, a line the rule-based parser reads differently from Claude intake, a part that does not follow the standard named on the line (ADR 27), any line of a degraded run (ADR 26), any line read by the rule-based intake alone unless `COMMERCE_RFQ_RULES_READY=on` (ADR 28). | `pipeline.ts`, `extract/crosscheck.ts` |
 | Draft | Ready lines (or flagged ones too, with `--include-flagged` and a `REVIEW:` note) go to `draft_negotiable_quote`. The preview is shown, a person types `y` at a terminal, and only then is the confirmation token used. It saves a draft; it never submits. | `src/assistant/cli.ts` |
 | Learn | `rfq-quote correct` records the rep's choice in the same shape as the golden cases, so corrections grow the eval set. `rfq-quote forget` deletes them by RFQ or by age ([data handling](docs/data-handling.md)). | `src/assistant/corrections.ts` |
 

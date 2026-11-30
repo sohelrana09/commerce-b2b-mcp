@@ -11,7 +11,7 @@ const golden = (f: string) => readFileSync(join(import.meta.dirname, "..", "eval
 
 async function sampleReview() {
   const tools = await inProcessTools();
-  const review = await reviewRfq({ kind: "text", name: "rfq-01", text: golden("rfq-01-email.txt") }, new HeuristicExtractor(), tools);
+  const review = await reviewRfq({ kind: "text", name: "rfq-01", text: golden("rfq-01-email.txt") }, new HeuristicExtractor(), tools, { rulesReady: true });
   return { tools, review };
 }
 

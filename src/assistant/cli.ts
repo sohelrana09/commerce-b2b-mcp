@@ -10,7 +10,7 @@ import { EFFORTS, type Effort } from "./extract/claude.js";
 import { extractorFromConfig } from "./extract/factory.js";
 import { loadRfq } from "./extract/input.js";
 import type { Extractor } from "./extract/schema.js";
-import { loadRfqConfig, loadRunRetention, loadState } from "../config.js";
+import { loadRfqConfig, loadRunRetention, loadState, rulesReadySetting } from "../config.js";
 import { RedisStore } from "../http/state.js";
 import { draftInput, parseRun, reviewRfq } from "./pipeline.js";
 import { ReviewStore } from "./reviews.js";
@@ -78,7 +78,9 @@ async function review(args: string[]) {
   const days = loadRunRetention(process.env);
   const save = values.save ?? `${file}.run.json`;
   sweep(save);
-  const result = await withTools((tools) => reviewRfq(doc, extractorFor(values.extractor), tools));
+  // The same opt-in as the server (ADR 28): without it, a rule-based-only review marks no line ready.
+  const rulesReady = rulesReadySetting(process.env);
+  const result = await withTools((tools) => reviewRfq(doc, extractorFor(values.extractor), tools, { rulesReady }));
   const md = renderReview(result);
   if (values.out) writeFileSync(values.out, `${md}\n`, { mode: 0o600 });
   const run = stampRun(result, days, values.out ? [values.out] : []);

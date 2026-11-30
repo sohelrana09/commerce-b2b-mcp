@@ -96,6 +96,8 @@ export function splitRows(doc: Extract<RfqDocument, { kind: "text" }>): string[]
 
 export class HeuristicExtractor implements Extractor {
   readonly name = "heuristic";
+  /** The cross-check re-reads lines with this same parser, so it is no second opinion on them (ADR 28). */
+  readonly singleReader = true;
 
   async extract(doc: RfqDocument): Promise<{ extraction: Extraction }> {
     if (doc.kind !== "text") throw new Error("The heuristic extractor reads text and CSV only. Use the Claude extractor for PDFs.");

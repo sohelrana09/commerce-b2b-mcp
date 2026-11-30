@@ -51,7 +51,7 @@ Through Amazon Bedrock or Google Cloud, the cloud provider is the processor and 
 1. Set `COMMERCE_AUDIT_INPUT=shape` and write the audit log to a file with a stated retention: either the merchant's normal log rotation, or the built-in one (for example `COMMERCE_AUDIT_MAX_AGE_DAYS=1` and `COMMERCE_AUDIT_KEEP=90` for 90 days of daily files).
 2. Store run files and the corrections log in one controlled folder, not next to RFQs on personal drives. Set `COMMERCE_RUN_RETENTION_DAYS` and run `rfq-quote forget-runs --dir <folder>` on a schedule, unless the merchant keeps run files as a record.
 3. Run `rfq-quote forget --older-than <days>` on a schedule that matches the merchant's retention for quote records.
-4. Use the rule-based intake for an RFQ that must not leave the merchant's systems. It finds fewer lines (see [service targets](service-targets.md)) but sends nothing to Anthropic.
+4. Use the rule-based intake for an RFQ that must not leave the merchant's systems. It finds fewer lines (see [service targets](service-targets.md)) and, unless `COMMERCE_RFQ_RULES_READY=on`, marks no line ready (decision 28), but sends nothing to Anthropic.
 5. Ask Anthropic for ZDR if the merchant's policy requires no third-party storage.
 
 ## Turning corrections into eval data

@@ -12,12 +12,14 @@ const golden = (f: string) => readFileSync(join(import.meta.dirname, "..", "eval
 
 describe("review_rfq", () => {
   it("reviews a pasted RFQ, flags what needs a person and hands back draft input for ready lines only", async () => {
-    const { call } = await connect({ COMMERCE_CALLER_EMAIL: SAM });
+    // Opted in (ADR 28), so some lines are ready and the draft path below runs.
+    const { call } = await connect({ COMMERCE_CALLER_EMAIL: SAM, COMMERCE_RFQ_RULES_READY: "on" });
     const { isError, data } = await call("review_rfq", { name: "rfq-01-email.txt", text: golden("rfq-01-email.txt") });
     expect(isError).toBe(false);
     expect(data.extractor).toBe("heuristic");
     expect(data.lines.length).toBeGreaterThan(0);
     const ready = data.lines.filter((l: { status: string }) => l.status === "ready");
+    expect(ready.length).toBeGreaterThan(0);
     const review = data.lines.filter((l: { status: string }) => l.status === "review");
     expect(data.totals.ready_lines).toBe(ready.length);
     for (const l of review) expect(l.flags.some((f: { severity: string }) => f.severity === "review")).toBe(true);

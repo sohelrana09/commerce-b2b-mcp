@@ -27,7 +27,7 @@ export async function runReview(doc: RfqDocument, rfq: Config["rfq"], tools: Com
     throw new ToolError("INTERNAL", "Claude intake is not configured on this server.", "Ask the operator to set ANTHROPIC_API_KEY, or COMMERCE_RFQ_EXTRACTOR=heuristic.");
   }
   try {
-    return await reviewRfq(doc, ex, tools);
+    return await reviewRfq(doc, ex, tools, { rulesReady: rfq.rulesReady });
   } catch (err) {
     if (err instanceof ToolError) throw err;
     if (err instanceof Anthropic.APIError) {

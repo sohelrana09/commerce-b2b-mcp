@@ -30,12 +30,20 @@ async function http(config: Config) {
   process.on("SIGTERM", stop);
 }
 
+/** Opt-in risks that should be visible in every server log (ADR 28). */
+function warnings(config: Config) {
+  if (config.rfq.extractor === "heuristic" && config.rfq.rulesReady) {
+    log("warning: COMMERCE_RFQ_RULES_READY=on, so the rule-based intake alone marks RFQ lines ready. It marked 5 and 9 wrong lines ready on holdouts v2 and v3 (ADR 28).");
+  }
+}
+
 async function main() {
   if (process.argv[2] === "demo") {
     const { runDemo } = await import("./demo.js");
     return runDemo(process.argv.slice(3));
   }
   const config = loadConfig();
+  warnings(config);
   if (config.transport === "http") await http(config);
   else await stdio(config);
 }

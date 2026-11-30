@@ -261,7 +261,9 @@ export async function runEval(extractor: Extractor, golden: string = SETS.golden
     // still scored, so a setting's results are not lost and the reason is kept. A failed RFQ has no lines.
     for (const doc of expected) {
       try {
-        runs.push(await reviewRfq(loadRfq(join(golden, doc.file)), extractor, tools));
+        // The eval measures what each intake would mark ready, so the rule-based intake runs as it would with
+        // COMMERCE_RFQ_RULES_READY=on (ADR 28). Its wrong-lines-ready count is the risk an operator takes by opting in.
+        runs.push(await reviewRfq(loadRfq(join(golden, doc.file)), extractor, tools, { rulesReady: true }));
       } catch (err) {
         failed.push(`${doc.file}: ${oneLine(err)}`);
         runs.push(failedRun(doc.file, extractor.name));
