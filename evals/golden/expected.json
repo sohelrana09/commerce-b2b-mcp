@@ -1338,8 +1338,8 @@
           "HF-WSH-M12-88Z"
         ],
         "qty_each": 4000,
-        "needs_review": false,
-        "reason": "clean"
+        "needs_review": true,
+        "reason": "a grade is stated, but flat washers have none; ask what was meant"
       },
       {
         "text": "M12x40 10.9 plain hex set screw",
@@ -1404,8 +1404,8 @@
           "HF-HXB-M10-70-88G"
         ],
         "qty_each": 500,
-        "needs_review": false,
-        "reason": "clean"
+        "needs_review": true,
+        "reason": "same part as line 6; ask whether it repeats it or adds to it"
       },
       {
         "text": "M10 X 20mm setscrew hex hd 8.8 zinc",

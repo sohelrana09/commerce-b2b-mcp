@@ -12,8 +12,12 @@ MCP server for Adobe Commerce B2B (company users, negotiable quotes) plus an RFQ
 | `npm run dev` | Run the server from source (stdio, mock store) | Free |
 | `npm run eval` | Golden-set eval with the rule-based intake | Free |
 | `npm run eval -- --compare` | Rebuild `evals/results/comparison.md` from saved results | Free |
+| `npm run eval -- --set holdout` | Held-out v1 (`--set holdout-v2` / `holdout-v3` for v2 / v3; `--set all`: every set, reported separately) | Free; paid with `--extractor claude` |
+| `npm run eval -- --rescore` | Re-score saved Claude runs against current labels | Free |
 | `npm run eval -- --extractor claude` | Golden-set eval with Claude intake | **Paid API calls** |
 | `npm run eval -- --sweep ...` | Several Claude settings in parallel | **Paid, several times over** |
+| `npm run cache-check -- --model <id>` | Two small intake requests; prints whether the system prompt is cached (ADR 15) | **Paid** (fractions of a cent on Haiku) |
+| `npm run format-check -- --model <id>` | Two small requests; prints whether structured output is enforced on the way to the model (ADR 13) | **Paid** (fractions of a cent on Haiku) |
 | `rfq-quote review <file>` | Defaults to Claude intake; pass `--extractor heuristic` for free | **Paid by default** |
 
 Before finishing any change: `npm run typecheck && npm test`. CI runs both on Node 20, 22, 24 and 26.
@@ -28,7 +32,7 @@ Before finishing any change: `npm run typecheck && npm test`. CI runs both on No
 - `src/inbox/`: `rfq-inbox`, which reviews RFQ emails from an IMAP mailbox into the review page's queue (ADR 25). It never drafts.
 - `src/audit.ts`, `src/trace.ts`: audit log and per-call tracing.
 - `src/assistant/`: the RFQ quote assistant (intake extractors, pipeline, CLI, corrections, eval, pricing); `summary.ts` runs it inside the server, `reviews.ts` stores saved reviews.
-- `evals/golden/`: synthetic golden set. `evals/results/`: committed Markdown summaries (JSON is ignored).
+- `evals/golden/`: synthetic golden set. `evals/holdout/`: held-out v1, used to fix bugs on 29 Nov, so now a regression set. `evals/holdout-v2/`: held-out v2, partly used since 30 Nov (a matching bug was found through it). `evals/holdout-v3/`: the clean held-out set; never tune against v2 or v3. `evals/results/` (and `results/holdout/`): committed Markdown summaries (JSON is ignored).
 - `docs/decisions.md`: architecture decisions (ADRs). `docs/service-targets.md`, `docs/data-handling.md`: what the assistant promises and how it handles data.
 
 ## Rules
@@ -39,7 +43,7 @@ These protect real customer data and the merchant's store. They are not style pr
 - **Credentials stay in ignored files** (store, Anthropic and mailbox credentials alike): `.env`, `.env.*` (except `.env.example`), `.mcp.json`, `scripts/`. Never print, log or commit a token, password or API key. Any audit field whose key contains token, secret, password or authorization must stay redacted.
 - **No client names, store URLs or customer data in committed files.** Test data is synthetic (Harbour Marine Engineering in the mock store). Before committing, check the staged diff for anything that names a real merchant or a real person.
 - **No paid API runs without the person's go-ahead**: that covers `--extractor claude`, `--sweep` and `rfq-quote review` without `--extractor heuristic`. Say what will run and the rough cost first (about $0.08 per RFQ, $0.70 per golden-set run at Opus 5.5 medium).
-- **The safety gate stays at zero.** "Wrong lines marked ready" must be 0 on the golden set; a test enforces it. Never loosen a flag rule or a threshold in `src/assistant/eval/targets.ts` to make a run pass. If a change moves another target, update `docs/service-targets.md` in the same change.
+- **The safety gate stays at zero.** "Wrong lines marked ready" must be 0 on every set; tests and CI enforce it on the golden set and holdout v1. Holdouts v2 and v3 are not gated yet: the rule-based intake marks 5 and 9 wrong lines ready there (their READMEs). Never loosen a flag rule or a threshold in `src/assistant/eval/targets.ts` to make a run pass. If a change moves another target, update `docs/service-targets.md` in the same change.
 - **The golden set is synthetic.** Never copy a real RFQ or a rep correction into `evals/golden/` without the anonymising steps in `docs/data-handling.md`.
 - **Intake has no tools.** The model reads the RFQ and returns structured fields; it never searches, prices or writes (ADR 13). Keep it that way.
 - **stdout is the MCP protocol channel** in stdio mode. Diagnostics go to stderr.

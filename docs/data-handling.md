@@ -12,9 +12,9 @@ An RFQ is a business email or file, but it usually carries **personal data**: th
 |---|---|---|---|---|---|
 | 1 | Full RFQ text or PDF | Sent to the Claude API for intake (Claude intake only) | Anthropic, as processor | 30 days on standard commercial terms; nothing stored with zero data retention (ZDR) | Expires on its own; ZDR avoids storage |
 | 2 | RFQ file itself | Wherever the rep saved it | Merchant | Merchant's rule | Delete the file |
-| 3 | Review run: extracted lines, customer name, RFQ reference, other requests, suspicious text, matches and prices | `<rfq>.run.json` next to the RFQ (or `--save`), and `--out` Markdown if asked for | Merchant | Until deleted; no automatic expiry | Delete the files |
+| 3 | Review run: extracted lines, customer name, RFQ reference, other requests, suspicious text, matches and prices | `<rfq>.run.json` next to the RFQ (or `--save`), and `--out` Markdown if asked for | Merchant | Until deleted; with `COMMERCE_RUN_RETENTION_DAYS`, that many days | Delete the files; with retention set, `rfq-quote` deletes expired ones in the folder it uses, and `rfq-quote forget-runs --dir <folder>` on a schedule |
 | 4 | Rep corrections: RFQ line text, chosen SKU, rep note, RFQ file name | `evals/corrections.jsonl` (or `--log`) | Merchant | Until deleted | `rfq-quote forget --document <name>` or `--older-than <days>` |
-| 5 | Audit log: caller email, company ID, tool, tool input, outcome, timings, trace ID; over HTTP also the session and OAuth client | stderr or `COMMERCE_AUDIT_LOG` file | Merchant (operator) | Until the operator's log retention removes it | Log rotation; `COMMERCE_AUDIT_INPUT=shape` keeps free text out in the first place |
+| 5 | Audit log: caller email, company ID, tool, tool input, outcome, timings, trace ID; over HTTP also the session and OAuth client | stderr or `COMMERCE_AUDIT_LOG` file | Merchant (operator) | Until the operator's log retention removes it; for a file, `COMMERCE_AUDIT_MAX_MB` / `COMMERCE_AUDIT_MAX_AGE_DAYS` start a new file and `COMMERCE_AUDIT_KEEP` rotated files are kept | Built-in rotation or the platform's; `COMMERCE_AUDIT_INPUT=shape` keeps free text out in the first place |
 | 6 | Draft negotiable quote: name, SKUs, quantities, line notes ("RFQ line 3") | Magento | Merchant | Magento's own rules | Delete the quote in Magento |
 | 7 | HTTP mode sign-in state: OAuth clients, hashed access tokens, the company user's Magento token, sign-in failure counters (IP address and email) | Server memory by default; with `COMMERCE_STATE_STORE=redis`, Redis, every value encrypted (AES-256-GCM) and every key hashed | Merchant (operator) | Tokens at most 1 hour, plus 24 hours so the user can be signed out at the store; codes 1 minute; sign-in requests 10 minutes; failure counters 15 minutes; client registrations 30 days. Memory: all lost on restart | Revoke the token; or restart (memory); or delete the keys under `COMMERCE_REDIS_PREFIX`, or change `COMMERCE_STATE_KEY` (Redis) |
 | 8 | Diagnostics: store error messages, failed tool calls | stderr | Merchant (operator) | Operator's log retention | Log rotation |
@@ -48,8 +48,8 @@ Through Amazon Bedrock or Google Cloud, the cloud provider is the processor and 
 
 ## Running it: recommended settings
 
-1. Set `COMMERCE_AUDIT_INPUT=shape` and write the audit log to a file under the merchant's normal log rotation, with a stated retention (for example 90 days).
-2. Store run files and the corrections log in one controlled folder, not next to RFQs on personal drives. Delete run files once the quote is sent, unless the merchant keeps them as a record.
+1. Set `COMMERCE_AUDIT_INPUT=shape` and write the audit log to a file with a stated retention: either the merchant's normal log rotation, or the built-in one (for example `COMMERCE_AUDIT_MAX_AGE_DAYS=1` and `COMMERCE_AUDIT_KEEP=90` for 90 days of daily files).
+2. Store run files and the corrections log in one controlled folder, not next to RFQs on personal drives. Set `COMMERCE_RUN_RETENTION_DAYS` and run `rfq-quote forget-runs --dir <folder>` on a schedule, unless the merchant keeps run files as a record.
 3. Run `rfq-quote forget --older-than <days>` on a schedule that matches the merchant's retention for quote records.
 4. Use the rule-based intake for an RFQ that must not leave the merchant's systems. It finds fewer lines (see [service targets](service-targets.md)) but sends nothing to Anthropic.
 5. Ask Anthropic for ZDR if the merchant's policy requires no third-party storage.
@@ -69,8 +69,8 @@ The corrections log is designed to grow the golden eval set, which means real cu
 
 ## Gaps
 
-- No automatic expiry for run files: they are deleted manually or by a scheduled job. (Saved web reviews do expire.)
+- Run-file expiry is off by default, and it only deletes run files written while it was on (they carry `expires_at`). Files from before, or files someone copied elsewhere, are not found. Without a scheduled `rfq-quote forget-runs`, an expired file in a folder nobody uses again stays until the next command there. (Saved web reviews expire on their own.)
 - Saved web reviews are found per company user: there is no search across every user's queue for one customer's name, so an erasure request needs the user who received the RFQ, or the retention period as the backstop.
-- The audit log has no built-in rotation; it relies on the platform.
+- Built-in audit rotation is off by default and keeps a count of files, not a number of days: retention is `COMMERCE_AUDIT_MAX_AGE_DAYS` × (`COMMERCE_AUDIT_KEEP` + 1) at most. It suits one writer per file; two processes rotating the same file at once may lose one rotated file. Logs sent to stderr still rely on the platform.
 - With `full` mode, search phrases in the audit log can contain customer text.
 - The open question above about the fallback model.

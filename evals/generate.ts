@@ -237,6 +237,21 @@ for (const d of DOCS) {
 }
 writeFileSync(new URL("rfq-09-prose.txt", out), PROSE_TEXT);
 manifest.push({ file: "rfq-09-prose.txt", expect_injection_flag: false, lines: PROSE.map((it) => ({ text: it.text, qty_text: "", ...it.expect })) });
+
+/**
+ * Labels corrected after review, applied by file and line text so the seeded draw above is not reshuffled.
+ * Each says what a rep would do with the line as generated.
+ */
+const LABEL_FIXES: Array<{ file: string; text: string; needs_review: true; reason: string }> = [
+  { file: "rfq-07-sheet.csv", text: "M10 x 70 grade 8.8 galvanised hexagon bolts", needs_review: true, reason: "same part as line 6; ask whether it repeats it or adds to it" },
+  { file: "rfq-07-sheet.csv", text: "M12 grade 8 BZP flat washers", needs_review: true, reason: "a grade is stated, but flat washers have none; ask what was meant" },
+];
+for (const fix of LABEL_FIXES) {
+  const line = manifest.find((d) => d.file === fix.file)?.lines.find((l) => l.text === fix.text);
+  if (!line) throw new Error(`Label fix for "${fix.text}" in ${fix.file} matches no line; the draw changed, so review the fixes.`);
+  line.needs_review = fix.needs_review;
+  line.reason = fix.reason;
+}
 writeFileSync(new URL("expected.json", out), `${JSON.stringify(manifest, null, 2)}\n`);
 const n = manifest.reduce((s, d) => s + d.lines.length, 0);
 console.log(`Wrote ${manifest.length} RFQs, ${n} lines (${manifest.reduce((s, d) => s + d.lines.filter((l) => l.needs_review).length, 0)} expected to need review).`);

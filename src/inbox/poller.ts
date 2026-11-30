@@ -184,7 +184,8 @@ export async function pollOnce(deps: PollerDeps): Promise<PollResult> {
             retry = true;
             break;
           }
-          const review = await runReview(doc, config.rfq, tools, deps.extractor);
+          // No fallback here: nobody is waiting, so an outage leaves the message for the next poll (ADR 25, 26).
+          const review = await runReview(doc, { ...config.rfq, fallback: "off" }, tools, deps.extractor);
           if (review.lines.length) {
             if (review.lines.length > MAX_RFQ_LINES) log(`message ${m.uid}: ${review.lines.length} lines in part ${i + 1}; split it before drafting`);
             await reviews.create(owner, "inbox", doc.name, review);

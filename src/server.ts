@@ -30,7 +30,7 @@ export function createBackend(config: Config): CommerceBackend {
 
 export function createServer(config: Config, opts: { backend?: CommerceBackend; audit?: AuditSink; ledger?: TokenLedger; counter?: Counter } = {}) {
   const backend = opts.backend ?? createBackend(config);
-  const audit = opts.audit ?? createAuditSink(config.auditLog, config.auditInput);
+  const audit = opts.audit ?? createAuditSink(config.auditLog, config.auditInput, config.auditRotation);
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
   const tools = registerAllTools(server, { backend, config, audit, caller: { email: config.callerEmail }, ledger: opts.ledger ?? memoryLedger(), counter: opts.counter ?? memoryCounter() });
   return { server, backend, tools };

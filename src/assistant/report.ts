@@ -16,6 +16,10 @@ export function renderReview(r: QuoteReview): string {
   const cur = r.totals.currency;
   const out: string[] = [];
   out.push(`# RFQ review: ${cell(r.extraction.rfq_reference ?? r.document)}`);
+  if (r.degraded) {
+    out.push("");
+    out.push(`> **Warning: degraded run (${r.degraded.reason}).** ${cleanText(r.degraded.message, 400)}`);
+  }
   out.push("");
   out.push(
     `${r.lines.length} lines · **${r.totals.ready_lines} ready** · **${r.totals.review_lines} need review** · ready subtotal ${money(r.totals.ready_subtotal, cur)}`,

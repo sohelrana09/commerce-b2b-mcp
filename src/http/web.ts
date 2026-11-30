@@ -375,7 +375,7 @@ ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ""}
       const r = saved.review;
       const cur = r.totals.currency;
       const sus = r.extraction.suspicious_instructions;
-      const body = `${
+      const body = `${r.degraded ? `<div class="warn" role="alert"><strong>Degraded run (${esc(r.degraded.reason)}).</strong> ${txt(r.degraded.message, 400)}</div>` : ""}${
         sus.length
           ? `<div class="warn" role="alert"><strong>This RFQ contains text aimed at the assistant or the process. It was ignored.</strong> Read the original before quoting:<ul>${sus
               .map((x) => `<li><code>${txt(x, 500)}</code></li>`)

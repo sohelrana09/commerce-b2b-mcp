@@ -12,7 +12,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "eval": "tsx src/assistant/eval/run.ts",
     "eval:golden": "tsx evals/generate.ts",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "cache-check": "tsx src/assistant/eval/cache-check.ts",
+    "format-check": "tsx src/assistant/eval/format-check.ts"
   },
   "keywords": [
     "mcp",

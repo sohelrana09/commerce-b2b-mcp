@@ -38,6 +38,9 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
+      # The held-out set with the free rule-based intake. Its other targets are reported, not enforced:
+      # the eval exits non-zero only when a wrong line is marked ready.
+      - run: npm run eval -- --set holdout
       - run: npm run build
 
   # The image is what people run from the README, so build it and use it the same way.

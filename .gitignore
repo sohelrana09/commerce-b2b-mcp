@@ -14,7 +14,7 @@ scripts/
 # Quote assistant: run files, rep corrections and full eval dumps hold customer RFQ text
 *.run.json
 evals/corrections.jsonl
-evals/results/*.json
+evals/results/**/*.json
 
 # Personal Claude Code overrides (shared settings live in .claude/settings.json)
 .claude/settings.local.json

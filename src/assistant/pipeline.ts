@@ -1,7 +1,8 @@
 import { mapLimit } from "../concurrency.js";
 import { ToolError, type ToolErrorCode } from "../errors.js";
 import type { CommerceTools } from "./commerce.js";
-import type { ExtractedLine, Extraction, ExtractionUsage, Extractor, RfqDocument } from "./extract/schema.js";
+import { crossCheck } from "./extract/crosscheck.js";
+import type { Degraded, ExtractedLine, Extraction, ExtractionUsage, Extractor, RfqDocument } from "./extract/schema.js";
 
 /**
  * RFQ -> reviewed, priced lines -> (human approves) -> draft negotiable quote.
@@ -26,7 +27,11 @@ export type FlagCode =
   | "short_stock"
   | "stock_unconfirmed"
   | "pack_rounding"
-  | "no_price";
+  | "no_price"
+  | "duplicate_line"
+  | "intake_disagrees"
+  | "standard_mismatch"
+  | "degraded_intake";
 
 /** "review" blocks a line from the draft until a rep decides; "info" is shown but does not block. */
 export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
@@ -44,6 +49,10 @@ export const FLAG_SEVERITY: Record<FlagCode, "review" | "info"> = {
   stock_unconfirmed: "info",
   pack_rounding: "info",
   no_price: "review",
+  duplicate_line: "review",
+  intake_disagrees: "review",
+  standard_mismatch: "review",
+  degraded_intake: "review",
 };
 
 export interface Flag {
@@ -57,6 +66,10 @@ export interface Candidate {
   score: number;
   mismatched: string[];
   pack_size: number | null;
+  /** The standard the catalogue says the part follows ("ISO 4017"), when it says. */
+  standard?: string | null;
+  /** The head style the catalogue gives the part ("hex", "countersunk"), when it gives one. */
+  head?: string | null;
   /** Style words shared with the customer's text; only used to break score ties. */
   style?: number;
 }
@@ -82,12 +95,14 @@ export interface QuoteReview {
   extractor: string;
   extraction: Extraction;
   usage?: ExtractionUsage;
+  /** Set when the intake asked for failed and the rule-based intake read the RFQ instead (ADR 26). */
+  degraded?: Degraded;
   lines: LineReview[];
   totals: { ready_lines: number; review_lines: number; ready_subtotal: number; currency: string | null };
 }
 
 /** The fields of tool results this pipeline reads (the tools' own output shapes). */
-interface SearchRow { sku: string; name: string; score: number; mismatched?: string[]; pack_size: number | null }
+interface SearchRow { sku: string; name: string; score: number; mismatched?: string[]; pack_size: number | null; attributes?: { standard?: string | null; head?: string | null } }
 interface StockRow { sku: string; salable_qty: number | null; in_stock: boolean; message: string }
 interface PriceRow { sku: string; unit_price: number; line_total: number; currency: string; price_source: string }
 
@@ -183,13 +198,25 @@ export function breakTies(line: ExtractedLine, candidates: Candidate[]): Candida
     .map((x) => x.c);
 }
 
+const squashStandard = (s: string | null | undefined) => (s ? s.toUpperCase().replace(/\s+/g, " ").trim() : "");
+
+/** Standards written in the customer's text, as "ISO 4017" or "DIN 931". "DIN EN ISO 4017" names ISO 4017. */
+export function namedStandards(text: string): string[] {
+  return [...new Set([...text.matchAll(/\b(ISO|DIN)\s?(\d{3,5})\b/gi)].map((m) => `${m[1]!.toUpperCase()} ${m[2]}`))];
+}
+
 const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-export async function reviewLines(tools: CommerceTools, extraction: Extraction): Promise<LineReview[]> {
+/** `doc` is the RFQ itself: the cross-check confirms each line's raw_text comes from it and reads its row (ADR 27). */
+export async function reviewLines(tools: CommerceTools, extraction: Extraction, doc?: RfqDocument): Promise<LineReview[]> {
   // 1. Match every line.
   const matched = await mapLimit(extraction.lines, SEARCH_CONCURRENCY, async (line, index) => {
     const flags: Flag[] = [];
     if (line.uncertain) flags.push({ code: "extraction_uncertain", message: line.uncertainty_reason ?? "The intake step was unsure about this line." });
+    const disagree = crossCheck(line, doc);
+    if (disagree.length) {
+      flags.push({ code: "intake_disagrees", message: `A rule-based reading of this line's text disagrees on ${disagree.join("; ")}. Check the line before quoting.` });
+    }
     if (line.part_type === "other") {
       flags.push({ code: "not_a_fastener", message: "Not a fastener in this catalogue; quote it by hand or decline." });
       return { index, line, flags, candidates: [] as Candidate[] };
@@ -213,6 +240,8 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction):
       score: r.score,
       mismatched: r.mismatched ?? [],
       pack_size: r.pack_size,
+      standard: r.attributes?.standard ?? null,
+      head: r.attributes?.head ?? null,
     }));
     return { index, line, flags, candidates };
   });
@@ -230,13 +259,29 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction):
       if (match.score < 1) {
         flags.push({ code: "partial_match", message: `Best match differs on: ${match.mismatched.join(", ")}.` });
       }
-      const ties = rest.filter((c) => c.score === match.score && c.style === match.style);
+      // Style words only break ties the customer's text settles. When intake read no head, a style word can still
+      // favour one head over another ("screws" is in "Countersunk Screw" but not in "Hex Set Screw"), so a tied part
+      // with a different head is never settled that way: a rep picks the head.
+      const headOpen = (c: Candidate) => !line.head && (c.head ?? null) !== (match.head ?? null);
+      const ties = rest.filter((c) => c.score === match.score && (c.style === match.style || headOpen(c)));
       if (ties.length) {
         flags.push({
           code: "ambiguous",
           message: `${ties.length + 1} parts fit what was written equally well (${[match, ...ties].map((c) => c.sku).join(", ")}). The RFQ does not say which.`,
         });
       }
+    }
+    // A standard the customer names is part of what they asked for, and the attribute score does not see it: an
+    // ISO 4017 setscrew and an ISO 4014 bolt of the same size score the same. Only the same standard passes; DIN and
+    // ISO "equivalents" can differ in detail (head size across flats, thread length), so a rep confirms those.
+    const named = namedStandards(line.raw_text);
+    if (match && named.length && !named.includes(squashStandard(match.standard))) {
+      flags.push({
+        code: "standard_mismatch",
+        message: match.standard
+          ? `The line names ${named.join(" / ")}; the matched part follows ${match.standard}. Confirm which the customer needs.`
+          : `The line names ${named.join(" / ")}; the catalogue does not say which standard the matched part follows.`,
+      });
     }
     const qty = qtyEach(line, match?.pack_size ?? best?.pack_size ?? null, flags);
     if (!Number.isInteger(qty) || qty < 1 || qty > UNUSUAL_QTY) {
@@ -300,6 +345,22 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction):
     }
   }
 
+  // The same part twice in one RFQ is either a repeat by mistake or an extra quantity; only the customer knows.
+  // The first line stays as it is; each later one asks. Quoting both unasked could double a delivery.
+  const firstWith = new Map<string, LineReview>();
+  for (const r of reviews) {
+    if (!r.match) continue;
+    const first = firstWith.get(r.match.sku);
+    if (!first) {
+      firstWith.set(r.match.sku, r);
+      continue;
+    }
+    r.flags.push({
+      code: "duplicate_line",
+      message: `Same part as line ${first.line.line_ref ?? first.index + 1} (${r.match.sku}). Ask whether this repeats that line or adds to it.`,
+    });
+  }
+
   for (const r of reviews) {
     if (r.match && !r.price && r.qty_each <= UNUSUAL_QTY) r.flags.push({ code: "no_price", message: "The store returned no price for this SKU and quantity." });
     else if (r.price && !(r.price.unit_price > 0)) r.flags.push({ code: "no_price", message: "The store's price for this SKU is zero. Confirm it before quoting." });
@@ -309,15 +370,25 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction):
 }
 
 export async function reviewRfq(doc: RfqDocument, extractor: Extractor, tools: CommerceTools): Promise<QuoteReview> {
-  const { extraction, usage } = await extractor.extract(doc);
-  const lines = await reviewLines(tools, extraction);
+  const { extraction, usage, degraded, extractor: used } = await extractor.extract(doc);
+  const lines = await reviewLines(tools, extraction, doc);
+  // A degraded run was read by the rule-based intake alone, with no second reading to check it against, and that intake
+  // marks wrong lines ready on text it was not written for (holdouts v2 and v3, ADR 26). So no line of it is ready
+  // until a rep confirms it. The flag is its own code, so the line's other flags still say what else needs a decision.
+  if (degraded) {
+    for (const l of lines) {
+      l.flags.push({ code: "degraded_intake", message: "Read by the rule-based intake while Claude intake was down. Check this line against the RFQ before quoting it." });
+      l.status = "review";
+    }
+  }
   const ready = lines.filter((l) => l.status === "ready");
   const subtotal = Math.round(ready.reduce((s, l) => s + (l.price?.line_total ?? 0), 0) * 100) / 100;
   return {
     document: doc.name,
-    extractor: extractor.name,
+    extractor: used ?? extractor.name,
     extraction,
     ...(usage ? { usage } : {}),
+    ...(degraded ? { degraded } : {}),
     lines,
     totals: {
       ready_lines: ready.length,

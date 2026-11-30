@@ -48,6 +48,10 @@ const REWRITES: Array<[RegExp, string]> = [
 ];
 
 const MATERIAL_WORDS: Array<[RegExp, Material | "stainless_any"]> = [
+  // EN 10088 material numbers, as German and Dutch RFQs write them: 1.4401 and 1.4404 are 316 and 316L (A4), 1.4301
+  // and 1.4307 are 304 and 304L (A2). Others (1.4571, 1.4305 and so on) are left unread, so a rep sees them.
+  [/(?<![\d.])1\.44(?:01|04)(?![\d.])/, "stainless_a4"],
+  [/(?<![\d.])1\.43(?:01|07)(?![\d.])/, "stainless_a2"],
   [/\b(a4|316|a4-70|a4-80|marine)\b/, "stainless_a4"],
   [/\b(a2|304|18-8|a2-70)\b/, "stainless_a2"],
   [/\b(ss|s\/s|stainless|inox)\b/, "stainless_any"],
