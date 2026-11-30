@@ -304,6 +304,8 @@ Everything else still stops the run: a refusal and output that does not fit the 
 
 ### 27. Check Claude's reading of each line against the rules
 
+*The commit hashes in this decision are commits of [PR #9](https://github.com/sohelrana09/commerce-b2b-mcp/pull/9/commits), squashed into main as `f8c80cf`; see [where the numbers come from](service-targets.md#where-the-numbers-come-from).*
+
 **Context.** The matcher trusts the fields intake returns (decision 14). The 2026-11-29 sweep showed what that costs: at every setting on the golden set, Claude intake misread some lines with confidence, and the misread value matched a real part exactly, so the line was marked ready. The misreads were plain ones: "304" read as A4, "csk socket screw" as a socket cap, "M8\*16" as M6, "2 boxes of 100" as 20 boxes, and "a few … say 50?" as a firm 50. One model also wrote the misread size into `raw_text`, its copy of the customer's words.
 
 **Decision.** After intake, every line is read a second time by the rule-based parser, from the line's own `raw_text`. When both readings name a value for the same field (thread, length, material, head, part type, grade, finish, an explicit quantity) and the values differ, or the text is tentative ("say", "about", a question mark) and intake read it as firm, the line gets the `intake_disagrees` flag and goes to review. First, `raw_text` must appear in the RFQ, compared on letters and digits only; if it does not, the line goes to review without a second reading. The check runs for both intakes; on the rule-based intake's own lines it never fires. The intake prompt now also says a hedged count is tentative, and its pack example no longer reads as a product of two numbers ("20 boxes of 100").

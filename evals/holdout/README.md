@@ -45,3 +45,5 @@ None of these can change a price or skip approval: prices come from the store an
 - Fully synthetic. Company names, people and addresses are invented; SKUs are from the mock reference catalogue. Nothing comes from a real RFQ or a real catalogue.
 - Do not tune the intake prompt or the parser against these files. A change made to pass this set makes it a second golden set. (That has now happened: see the status note above.)
 - Run it with `npm run eval -- --set holdout` (free), or `--set all` for both sets, each reported on its own. Results go to `evals/results/holdout/`.
+
+The fix commits named above are commits of [PR #9](https://github.com/sohelrana09/commerce-b2b-mcp/pull/9/commits), squashed into main as `f8c80cf`.
