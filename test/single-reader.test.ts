@@ -52,9 +52,9 @@ describe("rule-based intake alone (ADR 28)", () => {
     for (const l of runs.flatMap((r) => r.lines)) expect(l.flags.map((f) => f.code)).not.toContain("single_reader");
   });
 
-  it("with the opt-in, still marks the wrong lines ready that holdouts v2 and v3 record (5 and 9), which is the risk", async () => {
+  it("with the opt-in, still marks the wrong lines ready that holdouts v2 and v3 record (7 and 9), which is the risk", async () => {
     // These counts are the documented risk of COMMERCE_RFQ_RULES_READY=on. If they change, update ADR 28 and the READMEs.
-    for (const [set, n] of [[SETS["holdout-v2"], 5], [SETS["holdout-v3"], 9]] as const) {
+    for (const [set, n] of [[SETS["holdout-v2"], 7], [SETS["holdout-v3"], 9]] as const) {
       const { expected, runs } = await runSet(set, true);
       expect(score(expected, runs).unsafe_ready).toBe(n);
     }

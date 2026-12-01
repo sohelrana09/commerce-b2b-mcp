@@ -10,6 +10,12 @@ describe("parseFastenerText", () => {
     ["M8 A2 nuts", { thread: "M8", material: "stainless_a2", part_type: "nut" }],
     ["M6 × 20 socket cap A2", { thread: "M6", length_mm: 20, material: "stainless_a2", head: "socket_cap" }],
     ["M10 x 50 HDG", { thread: "M10", length_mm: 50, finish: "hot_dip_galvanised" }],
+    // French head names (synthetic lines, not taken from any eval set).
+    ["Vis TF HC M8x25 inox A4", { thread: "M8", length_mm: 25, material: "stainless_a4", head: "countersunk" }],
+    ["vis à tête fraisée six pans creux M5x12 A2", { thread: "M5", length_mm: 12, material: "stainless_a2", head: "countersunk" }],
+    ["Vis CHC M10x40 classe 12.9", { thread: "M10", length_mm: 40, grade: "12.9", material: "steel", head: "socket_cap" }],
+    ["Vis TH M12x60 8.8 zingué", { thread: "M12", length_mm: 60, grade: "8.8", material: "steel", head: "hex" }],
+    ["TH M8x30 A2", { thread: "M8", length_mm: 30, material: "stainless_a2" }],
   ])("%s", (text, expected) => {
     expect(parseFastenerText(text)).toEqual(expected);
   });

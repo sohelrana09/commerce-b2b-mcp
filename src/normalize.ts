@@ -43,6 +43,14 @@ const REWRITES: Array<[RegExp, string]> = [
   [/\bwasher[- ](head(ed)?|faced?)\b/g, " "],
   [/(?<![\w/])c\/s(?:unk)?(?![\w/])/g, "countersunk"],
   [/\bskt\b/g, "socket"],
+  // French head names. "Vis TF" (tête fraisée) is countersunk even when the drive is "six pans creux" (hex socket),
+  // which a reader can take for a socket cap; CHC (cylindrique hexagonale creuse) is socket cap; TH is hex. The
+  // abbreviations count only right after "vis", so a stray "TH" or "TF" elsewhere is not read as a head.
+  [/\bt[êe]te\s+frais[ée]e\b/g, "countersunk"],
+  [/\bt[êe]te\s+hexagonale\b/g, "hex"],
+  [/\bvis\s+tf\b/g, "vis countersunk"],
+  [/\bvis\s+chc\b/g, "vis socket"],
+  [/\bvis\s+th\b/g, "vis hex"],
   [/\bscr\b/g, "screw"],
   [/(?<![\w/])h\/t(?![\w/])/g, "8.8"],
 ];
