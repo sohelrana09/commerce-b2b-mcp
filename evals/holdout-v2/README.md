@@ -44,6 +44,16 @@ The first run, with the rule-based intake (`evals/results/holdout-v2/heuristic.m
 
 These are recorded, not fixed: fixing the parser against these lines would make this set a second v1. The rule-based intake is also the fallback when Claude is down (ADR 26), so the same misreads could reach a draft during an outage; ADR 26 records the risk. For that reason this set is not in the CI gate, and `npm run eval -- --set all` exits non-zero until the rule-based intake passes it.
 
+**Update (1 December): now 7.** The French head names fix (decision 27, 1 December update) was made because of this set's "Vis TF" line, which Claude settings read as socket cap; it was pinned with synthetic tests, not these lines. The rule-based parser now reads CHC, so "Vis CHC M10x60" no longer matches the bolt. Three French lines that used to go to review now match the right part, and these are marked ready with a wrong quantity or an unflagged hedge:
+
+| Line | What the rules did |
+|---|---|
+| "Vis TH entièrement filetée M8x25 inox A4" | read "1 000" (space as thousands separator) as 1 |
+| "Vis CHC M6x25 inox A4" | read "2 500" as 500 |
+| "Vis TH entièrement filetée M8x30 inox A4" | did not read "environ" (about) as tentative |
+
+Recorded, not fixed, for the same reason as the five above.
+
 ## Rules
 
 - Fully synthetic. Company names, people and addresses are invented; SKUs are from the mock reference catalogue. Nothing comes from a real RFQ or a real catalogue.

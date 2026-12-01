@@ -374,7 +374,7 @@ export async function reviewLines(tools: CommerceTools, extraction: Extraction, 
 export interface ReviewOptions {
   /**
    * Let the rule-based intake mark lines ready on its own reading (COMMERCE_RFQ_RULES_READY=on, ADR 28). Off by
-   * default: with no independent second reading, it marks wrong lines ready on unfamiliar text (5 on holdout v2, 9 on
+   * default: with no independent second reading, it marks wrong lines ready on unfamiliar text (7 on holdout v2, 9 on
    * holdout v3). It has no effect on Claude intake, which the cross-check reads a second time, or on a degraded run.
    */
   rulesReady?: boolean;

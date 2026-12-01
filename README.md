@@ -254,7 +254,7 @@ Wrong lines marked ready on every set, per setting:
 - **Claude reads every line** on every measured set and catches every line that needs review, including the prose email and the injection paragraph.
 - **Only Sonnet 5.5 medium is at 0 on every measured set,** and that is one run per setting. Each sweep on 30 November found a different misread (ADR 27), so a single 0 is weak evidence.
 - **All Claude runs went through a gateway that did not enforce structured output** (ADR 13, 27). The counts stand as measured, but not with the schema guarantee production relies on.
-- **The rule-based intake misreads unfamiliar text with confidence** (5 and 9 wrong lines ready on v2 and v3), so by default it marks no line ready (ADR 28).
+- **The rule-based intake misreads unfamiliar text with confidence** (7 and 9 wrong lines ready on v2 and v3), so by default it marks no line ready (ADR 28).
 
 Each run is priced by the model that answered and checked against the [service targets](docs/service-targets.md): cost and time per RFQ, recall, review precision and the safety gate. Opus 5.5 at medium effort, at $0.1344 and 41.4 seconds per RFQ, meets every target on the golden set only: it misses review precision and accepted-without-edits on holdouts v1 and v2, and the safety gate on v2. The rule-based intake misses lines found and needs-review recall on the golden set, and most targets on the held-out sets.
 

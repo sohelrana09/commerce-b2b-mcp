@@ -84,7 +84,7 @@ RFQs above about 30 lines should run in the background and notify the rep when r
 ## What these targets do not cover yet
 
 - **Store time.** Matching, stock and price calls go to the merchant's store. The audit log records store calls and their time for every tool call (`upstream` in each line), so this can be measured per store. The eval runs against the mock store, where it is negligible.
-- **Claude API outages.** The rule-based intake takes over on a timeout, an overload, a 5xx or a cut-off answer, and the run is marked degraded (decision 26). It does not hold the safety gate on unfamiliar text (5 wrong lines ready on holdout v2, 9 on v3), so a degraded run marks no line ready and every line needs a rep. How often runs are degraded is not yet measured; the audit log's `degraded` field is where to count it.
+- **Claude API outages.** The rule-based intake takes over on a timeout, an overload, a 5xx or a cut-off answer, and the run is marked degraded (decision 26). It does not hold the safety gate on unfamiliar text (7 wrong lines ready on holdout v2, 9 on v3), so a degraded run marks no line ready and every line needs a rep. How often runs are degraded is not yet measured; the audit log's `degraded` field is where to count it.
 - **Holdout v3 with Claude.** Not measured on any setting. Its first sweep stopped because the gateway did not enforce structured output (decision 27).
 - **Structured output enforced.** No Claude setting has been measured on a route that enforces the schema.
 - **Run-to-run variation.** Each setting has one run per set; how often each misreads over repeated runs is not measured.
