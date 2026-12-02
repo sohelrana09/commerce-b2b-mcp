@@ -657,6 +657,12 @@ Done:
 - **v0.2:** PaaS adapter (GraphQL as the company user, optional MSI token, draft quotes in a new cart), verified on a live B2B store (2.4.8-p5, B2B 1.5.2-p3).
 - **v0.3:** RFQ quote assistant (Claude intake; deterministic match, check and flag; human-approved draft; corrections log) with a 151-line golden eval, and the published comparison of Claude and rule-based intake.
 - **v0.4:** Streamable HTTP transport with OAuth (each token mapped to one company user) and per-call tracing.
+- **v0.5:** the RFQ assistant end to end: the `review_rfq` tool, a review page for reps, quote negotiation tools (list and read; submit and close opt-in), and an IMAP inbox that reviews RFQs into the page's queue.
+- **Safety and evals since v0.5:**
+  - a rule-based cross-check of every line Claude reads, so a confident misread goes to a rep (ADR 27);
+  - no line ready when the rule-based intake reads alone or Claude is down (ADR 26, 28);
+  - three held-out eval sets beside the golden set, with 10 prompt-injection variants each;
+  - the model and effort sweep, first run with structured output enforced on 2 December 2026: 0 wrong lines ready at all four settings on all four sets ([service targets](docs/service-targets.md)).
 - **Also done:**
   - service targets (cost, latency, quality), checked by every eval run;
   - a data-handling note, a minimised audit mode, and `rfq-quote forget` for erasure and retention;
@@ -666,11 +672,15 @@ Done:
   - a stateless HTTP mode, so any instance or a serverless function can answer any request;
   - parser tests on catalogue-style names: pitch, out-of-range items, trade abbreviations and tools.
 
-Next:
-- [ ] Run the effort and model sweep (built: `npm run eval -- --sweep`)
+Next, to take it from pilot to production:
+- [ ] Repeat the sweep: one clean run is weak evidence, and each earlier sweep found a different misread
+- [ ] Golden set from a merchant's real past quotes (with permission), and catalogue attributes for nut style and product family
+- [ ] Raise review precision on unfamiliar text (at the default setting, 42–51% of flags were needed on holdouts v1 and v2, against a 70% target)
+- [ ] Check the quote negotiation calls (list, read, submit, close) against a live store
+- [ ] Measure store time and the rate of degraded runs on a real deployment
+- [ ] Close the data-handling gaps: run-file expiry and audit rotation on by default, and the fallback-model question ([data handling](docs/data-handling.md#gaps))
 - [ ] ACCS adapter with Adobe IMS; confirm which B2B APIs ACCS exposes before claiming parity
 - [ ] App Builder / I/O Runtime packaging and deployment guide (the stateless HTTP mode it needs is built)
-- [ ] Golden set from a merchant's real past quotes (with permission), and catalogue attributes for nut style and product family
 - [ ] Test with an inventory integration token (MSI salable qty, per-source stock)
 
 Ideas and pull requests are welcome, see [Contributing](#contributing).
