@@ -15,7 +15,7 @@ Built by [Sohel Rana](https://sohelrana.io), Adobe Certified Master Architect an
 
 Write-ups: [Guardrails for an AI agent that drafts B2B quotes](https://sohelrana.io/writing/ai-b2b-quote-guardrails) · [RFQ quote agent case study](https://sohelrana.io/work/rfq-quote-agent) · [How I approach agentic commerce work](https://sohelrana.io/approach)
 
-**[Demo in one command](#see-it-in-one-command)** · [Quick start](#quick-start) · [Safety model](#safety-model) · [Quote assistant](#rfq-quote-assistant) · [Architecture decisions](docs/decisions.md) · [System card](docs/SYSTEM_CARD.md) · [Contributing](CONTRIBUTING.md)
+**[Demo in one command](#see-it-in-one-command)** · [Quick start](#quick-start) · [Safety model](#safety-model) · [Quote assistant](#rfq-quote-assistant) · [Architecture decisions](docs/decisions.md) · [System card](docs/SYSTEM_CARD.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 With this server, an agent such as Claude can find the right part from messy RFQ text, check MSI stock and get the company's real price. It can also look up orders and reorder lists, and draft a negotiable quote for a person to approve.
 
