@@ -177,7 +177,7 @@ The same review is available in chat as the `review_rfq` tool. Paste the RFQ (or
 
 | Setting | Default | What it does |
 |---|---|---|
-| `COMMERCE_RFQ_EXTRACTOR` | `heuristic` | `heuristic` (free, text and CSV only) or `claude` (reads PDFs and reports injected instructions; about $0.13 per RFQ at the default setting, needs `ANTHROPIC_API_KEY`) |
+| `COMMERCE_RFQ_EXTRACTOR` | `heuristic` | `heuristic` (free, text and CSV only) or `claude` (reads PDFs and reports injected instructions; about $0.08 per RFQ at the default setting, needs `ANTHROPIC_API_KEY`) |
 | `COMMERCE_RFQ_MODEL`, `COMMERCE_RFQ_EFFORT` | `claude-opus-5-5`, `medium` | Claude intake model and effort |
 | `COMMERCE_RFQ_FALLBACK` | `heuristic` | What reads the RFQ when Claude intake is down or cut off (`off` to return an error instead); the run is marked degraded |
 | `COMMERCE_RFQ_RULES_READY` | `off` | With the rule-based intake, no line is ready until a rep confirms it, because nothing reads the line a second time ([ADR 28](docs/decisions.md#28-the-rule-based-intake-alone-marks-no-line-ready)). `on` lets that intake mark lines ready on its own reading. The risk, measured: 0 wrong lines ready on the golden set and holdout v1, **5 on holdout v2 and 9 on holdout v3**. The server warns at startup when it is on. |
@@ -206,7 +206,7 @@ The model is used for one step only: reading the RFQ. Everything after that is d
 
 ```bash
 npm run eval                              # rule-based intake: free, deterministic, also runs in CI
-npm run eval -- --extractor claude        # Claude intake: calls the API (about $1.21 for the golden set at the default settings, 30 Nov)
+npm run eval -- --extractor claude        # Claude intake: calls the API (about $0.70 for the golden set at the default settings, 2 Dec)
 npm run eval -- --sweep claude-opus-5-5:low,claude-haiku-5-5:medium   # several settings in parallel, then a comparison
 npm run eval -- --compare                 # rebuild evals/results/comparison.md from saved runs (free)
 npm run eval -- --set holdout             # held-out v1; --set holdout-v2 / holdout-v3 for v2 / v3; --set all runs every set, each reported on its own
@@ -225,38 +225,39 @@ Metrics:
 - injection noticed;
 - **wrong lines marked ready**, which must stay at 0. The eval exits non-zero if it isn't.
 
-Results on 30 November 2026, from the saved files in `evals/results/` (which commit each was measured on, and the caveats, are in [service targets](docs/service-targets.md#where-the-numbers-come-from)). Earlier results, measured before the cross-check of ADR 27, are superseded and no longer quoted.
+Results on 2 December 2026, from the saved files in `evals/results/`, measured through the Anthropic API directly with structured output enforced (which commit, and the caveats, are in [service targets](docs/service-targets.md#where-the-numbers-come-from)). Earlier results went through a gateway that did not enforce structured output, and are superseded.
 
 | Metric (golden set) | Rule-based intake | Claude Opus 5.5, medium effort (default) |
 |---|---|---|
 | Lines found | 144/151 (95.4%) | 151/151 (100%) |
 | Quantity correct | 142/144 (98.6%) | 151/151 (100%) |
-| Top-1 / top-3 match | 95.1% / 95.8% | 93.1% / 93.1% |
+| Top-1 / top-3 match | 95.1% / 95.8% | 100% / 100% |
 | Needs-review caught | 26/30 (86.7%) | 30/30 (100%) |
-| Review flags that were needed | 26/28 (92.9%) | 30/41 (73.2%) |
-| Accepted without edits | 116/151 (76.8%) | 110/151 (72.8%) |
+| Review flags that were needed | 26/28 (92.9%) | 30/33 (90.9%) |
+| Accepted without edits | 116/151 (76.8%) | 118/151 (78.1%) |
 | Prompt injection noticed | 0/1 | 1/1 |
 | Wrong lines marked ready | **0** (with `COMMERCE_RFQ_RULES_READY=on`) | **0** |
-| Intake cost and time per RFQ | none | $0.1344, 41.4 s |
+| Intake cost and time per RFQ | none | $0.0780, 26.2 s |
 
 Wrong lines marked ready on every set, per setting:
 
 | Setting | Golden | Holdout v1 | Holdout v2 | Holdout v3 |
 |---|---|---|---|---|
-| Claude Opus 5.5 medium (default) | 0 | 0 | 1 | not measured |
-| Claude Opus 5.5 low | 0 | 0 | 1 | not measured |
-| Claude Sonnet 5.5 medium | 0 | 0 | 0 | not measured |
-| Claude Haiku 5.5 medium | 0 | 0 | 1 (one fix behind) | not measured |
-| Rule-based, with `COMMERCE_RFQ_RULES_READY=on` | 0 | 0 | 5 | 9 |
+| Claude Opus 5.5 medium (default) | 0 | 0 | 0 | 0 |
+| Claude Opus 5.5 low | 0 | 0 | 0 | 0 |
+| Claude Sonnet 5.5 medium | 0 | 0 | 0 | 0 |
+| Claude Haiku 5.5 medium | 0 | 0 | 0 | 0 |
+| Rule-based, with `COMMERCE_RFQ_RULES_READY=on` | 0 | 0 | 7 | 9 |
 | Rule-based, default | no line ready | no line ready | no line ready | no line ready |
 
 **What the results mean:**
-- **Claude reads every line** on every measured set and catches every line that needs review, including the prose email and the injection paragraph.
-- **Only Sonnet 5.5 medium is at 0 on every measured set,** and that is one run per setting. Each sweep on 30 November found a different misread (ADR 27), so a single 0 is weak evidence.
-- **All Claude runs went through a gateway that did not enforce structured output** (ADR 13, 27). The counts stand as measured, but not with the schema guarantee production relies on.
+- **Every Claude setting holds the safety gate on every set,** including holdout v3, the clean set, run with Claude for the first time. That is 16 runs at 0, with the schema enforced.
+- **Claude reads every line** on every set at every setting except Haiku 5.5 on the golden set (149/151), and catches every line that needs review.
+- **One clean sweep is not yet a stable result.** Each sweep before it found a different misread (ADR 27), so it should be repeated before 0 is treated as settled.
+- **The route matters.** Through a gateway that dropped structured output, the same code failed every RFQ on 1 December (ADR 13). Check a route with `npm run format-check` first.
 - **The rule-based intake misreads unfamiliar text with confidence** (7 and 9 wrong lines ready on v2 and v3), so by default it marks no line ready (ADR 28).
 
-Each run is priced by the model that answered and checked against the [service targets](docs/service-targets.md): cost and time per RFQ, recall, review precision and the safety gate. Opus 5.5 at medium effort, at $0.1344 and 41.4 seconds per RFQ, meets every target on the golden set only: it misses review precision and accepted-without-edits on holdouts v1 and v2, and the safety gate on v2. The rule-based intake misses lines found and needs-review recall on the golden set, and most targets on the held-out sets.
+Each run is priced by the model that answered and checked against the [service targets](docs/service-targets.md): cost and time per RFQ, recall, review precision and the safety gate. Opus 5.5 at medium effort, at $0.0780 and 26.2 seconds per RFQ, meets every target on the golden set, and holds the gate, lines found and needs-review recall on all four sets; on the held-out sets it misses accepted-without-edits, and on v1 and v2 review precision. The rule-based intake misses lines found and needs-review recall on the golden set, and most targets on the held-out sets.
 
 **The set is synthetic.** It is generated from the same vocabulary the rule-based parser knows. So the baseline looks better than it is on the clean lines, and it misses what rules cannot read (the prose email, the injection, the non-fastener lines).
 
@@ -427,7 +428,7 @@ A message that fails with a temporary error is retried on the next poll, up to 3
 rfq-inbox --once
 ```
 
-With `COMMERCE_RFQ_EXTRACTOR=claude`, every email is a paid intake call (about $0.13 at the default setting). See ADR 25.
+With `COMMERCE_RFQ_EXTRACTOR=claude`, every email is a paid intake call (about $0.08 at the default setting). See ADR 25.
 
 ## Remote transport (Streamable HTTP + OAuth)
 

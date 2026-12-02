@@ -31,7 +31,7 @@ Settings merge in this order: your user settings, then the project file, then yo
 
 **Always asks first:**
 
-- Paid Claude evals: `--extractor claude`, `--sweep`, and running the eval or `rfq-quote review` directly. A golden-set run at the default setting cost $1.21 on 30 November; the four-setting sweep on golden, v1 and v2 cost about $5.94 in all ([service targets](service-targets.md)). Approve only when you intend to spend it.
+- Paid Claude evals: `--extractor claude`, `--sweep`, and running the eval or `rfq-quote review` directly. A golden-set run at the default setting cost $0.70 on 2 December; the four-setting sweep on all four sets cost about $4.45 in all ([service targets](service-targets.md)). Approve only when you intend to spend it.
 - `git push`.
 
 **Never readable by Claude Code:** `.env` and `.env.*`, `.mcp.json`, `scripts/`, the audit log (`audit.jsonl`, which holds sign-in emails) and the corrections log (`evals/corrections.jsonl`, which can hold customer text). Note that the `.env.*` rule also hides `.env.example`; read it yourself or open it in the editor when needed.

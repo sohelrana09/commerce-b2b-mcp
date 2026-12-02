@@ -58,6 +58,6 @@ Recorded, not fixed, for the same reason as the five above.
 
 - Fully synthetic. Company names, people and addresses are invented; SKUs are from the mock reference catalogue. Nothing comes from a real RFQ or a real catalogue.
 - Do not tune the intake prompt, the parser or the flags against these files. If a fix is made because of a line here, say so in this README, as v1's does.
-- Run it with `npm run eval -- --set holdout-v2` (free with the rule-based intake). Results go to `evals/results/holdout-v2/`. Claude was first run on it in the 30 Nov sweep: `npm run eval -- --extractor claude --set holdout-v2` (paid: $0.1186 per RFQ, $0.593 for the set, at Opus 5.5 medium, measured 30 Nov in `evals/results/holdout-v2/claude_claude-opus-5-5_medium.md`).
+- Run it with `npm run eval -- --set holdout-v2` (free with the rule-based intake). Results go to `evals/results/holdout-v2/`. Claude was first run on it in the 30 Nov sweep: `npm run eval -- --extractor claude --set holdout-v2` (paid: $0.0891 per RFQ, $0.446 for the set, at Opus 5.5 medium, measured 2 Dec in `evals/results/holdout-v2/claude_claude-opus-5-5_medium.md`, with structured output enforced; all four settings marked 0 wrong lines ready here).
 
 The fix commits named above are commits of [PR #9](https://github.com/sohelrana09/commerce-b2b-mcp/pull/9/commits), squashed into main as `f8c80cf`.
