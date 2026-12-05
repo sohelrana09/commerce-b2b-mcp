@@ -30,7 +30,7 @@ It covers the B2B layer that generic Magento MCP servers leave out: company acco
 - **Local or hosted:** stdio for one user on their own machine, or Streamable HTTP with OAuth where each access token is one company user, on one instance or several sharing an encrypted Redis store. Every call is audited and traced.
 - **Verified on a real store:** Adobe Commerce 2.4.8-p5 with B2B 1.5.2-p3, on a copy of a production fastener catalogue (~17,000 products).
 
-> **Status: v0.4.** Mock mode and an Adobe Commerce PaaS adapter (2.4.7+ with B2B). v0.3 added the [RFQ quote assistant](#rfq-quote-assistant) with a golden eval set. v0.4 adds a [remote transport](#remote-transport-streamable-http--oauth) (Streamable HTTP with OAuth, one company user per token) and per-call tracing. Adobe Commerce as a Cloud Service (ACCS) is next.
+> **Status: v0.5.0**, the first tagged release ([changelog](CHANGELOG.md)). Mock mode and an Adobe Commerce PaaS adapter (2.4.7+ with B2B). v0.3 added the [RFQ quote assistant](#rfq-quote-assistant) with a golden eval set, v0.4 a [remote transport](#remote-transport-streamable-http--oauth) (Streamable HTTP with OAuth, one company user per token) and per-call tracing, and v0.5 quote negotiation, the review page and RFQ inbox, and evals on three held-out sets. Adobe Commerce as a Cloud Service (ACCS) is next.
 
 ---
 
