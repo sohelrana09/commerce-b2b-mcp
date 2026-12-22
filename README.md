@@ -11,7 +11,7 @@
 
 **An open-source MCP server that lets an AI agent work as a B2B buyer's or sales rep's assistant on Adobe Commerce, scoped to one company user and safe by default.**
 
-Built by [Sohel Rana](https://sohelrana.io), Adobe Certified Master Architect and Claude Certified Architect – Professional (CCAR-P) and Foundations.
+Built by [Sohel Rana](https://sohelrana.io), Adobe Certified Master Architect and Claude Certified Architect – Professional (CCAR-P) and Foundations (CCAR-F).
 
 Write-ups: [Guardrails for an AI agent that drafts B2B quotes](https://sohelrana.io/writing/ai-b2b-quote-guardrails) · [RFQ quote agent case study](https://sohelrana.io/work/rfq-quote-agent) · [How I approach agentic commerce work](https://sohelrana.io/approach)
 
